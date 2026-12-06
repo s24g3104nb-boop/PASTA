@@ -209,19 +209,10 @@ assert diagnostic.get('image') or diagnostic.get('imgs')
 assert any(all(color in caption.value for color in ('緑', 'オレンジ', '赤'))
            for caption in diagnostic.caption)
 assert any('麺の候補が密集しています' in caption.value for caption in diagnostic.caption)
-summary, runs = (table.value for table in diagnostic.dataframe)
-summary = summary.set_index('画像の辺')
-assert set(summary.index) == {'上端', '下端', '左端', '右端'}
-assert summary.loc['上端', '除いた成分数'] == 1
-assert summary.loc['上端', '除いた接触画素数'] == 3
-assert summary.loc['左端', '残した成分数'] == int(touches_border)
-assert summary.loc['左端', '残した接触画素数'] == (110 if touches_border else 0)
-top_run, = runs.loc[runs['画像の辺'] == '上端'].to_dict('records')
-assert top_run['接触区間 (x, y)'] == '(450, 0)～(452, 0)'
-assert top_run['成分全体の画素数'] == 6 and top_run['端から内側への長さ (px)'] == 2
-if touches_border:
-    left_run, = runs.loc[runs['画像の辺'] == '左端'].to_dict('records')
-    assert left_run['接触区間 (x, y)'] == '(0, 100)～(0, 209)'
+assert not diagnostic.dataframe
+assert any('麺が画像の端で切れている可能性' in caption.value
+           for caption in diagnostic.caption) == touches_border
+assert at.number_input(key='estimated_weight').value == area.weight_g + 20
 
 at.number_input(key='estimated_weight').set_value(40.).run()
 assert any(metric.value == '140.0 kcal' for metric in at.metric)
@@ -280,10 +271,10 @@ at.run()
 assert not at.exception and not at.error
 area = at.session_state['result_request']['_area_estimate']
 assert area.weight_g is not None
-assert any(m.label == '面積からの推定重量' and m.value == f'約{area.weight_g:.0f} g' for m in at.metric)
+assert any(m.label == '面積からの推定重量' and m.value == f'約{area.weight_g + 20:.0f} g' for m in at.metric)
 assert any('精度は未検証' in c.value for c in at.caption)
 assert not any('製品を登録' in b.label or b.key == 'analyze_photo' for b in at.button)
-assert any(m.label == '乾麺分のカロリー' and m.value == f'{area.weight_g * 3.71:.1f} kcal'
+assert any(m.label == '乾麺分のカロリー' and m.value == f'{(area.weight_g + 20) * 3.71:.1f} kcal'
            for m in at.metric)
 
 at.checkbox(key='actual_known').check().run()
@@ -293,9 +284,18 @@ assert at.session_state['result_request']['_area_estimate'] == area
 at.button(key='measurement_save').click().run()
 assert at.button(key='measurement_save').disabled and not at.error
 row, = list_measurements()
-assert row['estimated_g'] == area.weight_g and row['actual_g'] == 40.
+assert row['estimated_g'] == area.weight_g + 20 and row['actual_g'] == 40.
 assert row['estimator'] == 'sheetless_area_v2' and row['detected_count'] == 0
 assert row['kcal'] == 148.4 and list_products() == old_products
+import json
+import sqlite3
+from storage import DEFAULT_DB
+with sqlite3.connect(DEFAULT_DB) as conn:
+    details = json.loads(conn.execute('SELECT details_json FROM measurement_diagnostics').fetchone()[0])
+assert details['raw_photo_estimated_g'] == area.weight_g
+assert details['weight_bias_correction_g'] == 20
+assert details['corrected_photo_estimated_g'] == details['image_estimated_g'] == area.weight_g + 20
+assert details['original_size_px'] == [640, 480]
 snapshot = dry_snapshot(row)
 assert snapshot['weight_source'] == 'actual' and snapshot['dry_weight_g'] == 40.
 assert snapshot['nutrition']['kcal'] == 148.4
@@ -349,5 +349,5 @@ assert not at.warning
 at.button(key='cooking_capture').click().run()
 assert at.radio(key='main_nav').value == 'ホーム'
 assert at.get('file_uploader')
-assert any('平らに広げ' in c.value for c in at.caption)
+assert any('真上から撮影してください' in element.proto.body for element in at.get('html'))
 ''', tmp_path)

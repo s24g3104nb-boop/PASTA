@@ -6,6 +6,10 @@ import sqlite3
 import hashlib
 
 from PIL import Image, UnidentifiedImageError
+from appearance import camera_colors
+from browser_controls import receive_camera_photo
+from photo_guide import render_overhead_guide
+from photo_preview import render_preview_tools
 import streamlit as st
 
 from pasta_vision import detect_bundle_ends, detect_spread, image_to_rgb
@@ -43,12 +47,12 @@ def render_capture():
     source_kind=st.session_state['capture_source']
     generation=st.session_state.get('capture_generation',0)
     st.button('ホームに戻る', icon=':material/arrow_back:', on_click=lambda: st.session_state.pop('capture_source',None))
-    st.subheader('パスタを撮影' if source_kind=='スマホで撮影' else '写真からはじめる')
-    st.caption('乾麺をできるだけ平らに広げ、重なりを少なくして、真上から撮影してください。')
-    st.caption('暗く無地で反射の少ない背景を使い、麺に似た黄色い物を避けて、両端が写るようにしてください。')
-    st.button('撮り直す・写真を選び直す', on_click=start_capture, args=(source_kind,), key='retake_photo')
-    modes = ['広げた状態', '束の断面']
     admin = st.session_state.get('_app_admin', False)
+    st.subheader('乾麺の量を測る')
+    if admin:
+        st.caption('乾麺の両端が写るように、暗い無地の背景で真上から撮影してください。')
+        st.button('撮り直す・写真を選び直す', on_click=start_capture, args=(source_kind,), key='retake_photo')
+    modes = ['広げた状態', '束の断面']
     mode = modes[0]
     if admin:
         modes.append('束の側面・上面（回帰用）')
@@ -61,7 +65,15 @@ def render_capture():
             help='写真に合った置き方を選んでください。',on_change=_remember_mode)
     photo = None
     using_demo = admin and source_kind.startswith('サンプル')
-    if using_demo and mode == '束の側面・上面（回帰用）':
+    if not admin:
+        render_overhead_guide()
+        camera_photo = receive_camera_photo(f'public_camera_{generation}', camera_colors())
+        with st.expander('写真ボタンが開かないとき'):
+            st.caption('端末のカメラで撮影してから、ここで写真を選べます。')
+            uploaded = st.file_uploader('別の方法で写真を選ぶ', type=['jpg', 'jpeg', 'png', 'webp'],
+                                        key=f'upload_pasta_{generation}', on_change=_clear_previous_capture)
+        photo = camera_photo if camera_photo is not None else uploaded
+    elif using_demo and mode == '束の側面・上面（回帰用）':
         st.info('この状態のCGサンプルはありません。対応する実写真を使用してください。')
     elif using_demo:
         path = BASE_DIR / 'sample_images' / ('demo_spread_12.png' if mode == '広げた状態'
@@ -80,20 +92,25 @@ def render_capture():
         photo=st.session_state['capture_photo']
     if photo is None and st.session_state.get('editing_photo') is not None:
         photo=st.session_state['editing_photo']
-    if source_kind == 'スマホで撮影':
+    if admin and source_kind == 'スマホで撮影':
         st.button('カメラが開かない場合は写真から選ぶ',on_click=start_capture,args=('写真をアップロード',),key='camera_fallback')
     if photo is None:
         st.caption('写真は解析のためにこのアプリのサーバーへ送信されます。保存ボタンを押すと履歴に残ります。')
         return
+    original_geometry = {}
     try:
         preview = image_to_rgb(photo)
+        if not admin and hasattr(photo, 'getvalue'):
+            with Image.open(photo) as original:
+                original_geometry = dict(original_size_px=list(original.size),
+                                         original_exif_orientation=original.getexif().get(274, 1))
         st.session_state['capture_photo']=photo
     except Exception as exc:
         if isinstance(exc, (UnidentifiedImageError, Image.DecompressionBombError, ValueError)):
             log_info(WEIGHT, '写真入力を見送り')
         else:
             log_error(WEIGHT, '写真の読み込み 失敗')
-        st.error('写真を読み込めませんでした。JPEGまたはPNG（25MB・2500万画素以下）を選び直してください。iPhoneのHEIC写真はJPEGに変換してください。')
+        st.error('写真を読み込めませんでした。JPEG・PNG・WebP（25MB・2500万画素以下）を選び直してください。iPhoneのHEIC写真はJPEGに変換してください。')
         st.button('写真を選び直す',key='decode_retake',on_click=start_capture,args=('写真をアップロード',),width='stretch')
         st.button('はかりで測った重さを記録する',key='decode_manual',on_click=start_manual_weight,width='stretch')
         return
@@ -101,6 +118,7 @@ def render_capture():
         st.session_state['result_request'] = dict(
             rgb=preview, photo=photo, product=STANDARD_DRY_PASTA, mode=mode,
             using_demo=False, using_regression=False, parameters=dict(DEFAULT_SPREAD),
+            original_geometry=original_geometry,
             raw_sha256=hashlib.sha256(photo.getvalue()).hexdigest() if hasattr(photo, 'getvalue') else None,
         )
         st.rerun()
@@ -339,8 +357,14 @@ def _show_area_diagnostic(request):
                  width='stretch', output_format='PNG')
         st.caption('緑は乾麺の候補、オレンジは判定から除いた画像端の候補、赤は見切れの可能性がある画像端の候補です。'
                    '画像端の赤い画素が縮小表示で見えにくい場合は、表の接触区間で位置を確認できます。')
-        _edge_contact_tables(diagnostic)
-        _show_density_diagnostic(diagnostic)
+        if st.session_state.get('_app_admin'):
+            _edge_contact_tables(diagnostic)
+            _show_density_diagnostic(diagnostic)
+        else:
+            if any(contact.retained for contact in diagnostic.contacts):
+                st.caption('麺が画像の端で切れている可能性があります。余白を入れて撮り直してください。')
+            if diagnostic.density_rejected:
+                st.caption('麺の候補が密集しています。麺を重ねずに広げると、写っている面積を確認しやすくなります。')
 
 
 def _render_area_result(request, product) -> str | None:
@@ -368,6 +392,7 @@ def _render_area_result(request, product) -> str | None:
                         extrapolated=area.extrapolated,
                         isolated_border_speck_filter=True),
     )
+    diagnostics.update(request.get('original_geometry', {}))
     render_weight_result(weight=area.weight_g, product=product, rgb=rgb, mode=request['mode'],
                          using_demo=False, detected_count=0, estimator=AREA_ESTIMATOR,
                          diagnostics=diagnostics, explanation='乾麺の可視面積による概算',
@@ -383,6 +408,8 @@ def render_results(request):
     if admin:
         st.button('写真・設定を変更',icon=':material/arrow_back:',on_click=edit_capture,key='edit_capture')
     st.image(rgb,caption='乾麺の写真' + (' · CGサンプル' if using_demo else ''),width='stretch')
+    if not admin:
+        render_preview_tools(rgb, 'dry_preview_' + str(st.session_state.get('capture_generation', 0)))
     if not admin and 'saved_product' not in request:
         with st.expander('束の先端を撮影した場合'):
             st.selectbox('乾麺の置き方', ['広げた状態', '束の断面'],
@@ -411,6 +438,19 @@ def render_results(request):
     if st.session_state.pop('capture_product_refreshed', False):
         st.info('製品情報が更新されました。新しい校正値による結果を確認してください。')
     area_reason = None
+    if admin and not using_demo and mode == '広げた状態':
+        _show_area_diagnostic(request)
+        if '_public_area_for_review' not in request:
+            try:
+                request['_public_area_for_review'] = estimate_area(rgb).weight_g
+            except Exception:
+                log_error(WEIGHT, '管理者用の面積比較に失敗')
+                request['_public_area_for_review'] = None
+        from weight_bias import WEIGHT_BIAS_CORRECTION_G, photo_weight_correction
+        comparison = photo_weight_correction(request['_public_area_for_review'])
+        if comparison:
+            st.caption(f'一般画面の面積推定 · 補正前 {comparison.raw_g:.2f} g · '
+                       f'補正 +{WEIGHT_BIAS_CORRECTION_G:g} g · 補正後 {comparison.corrected_g:.2f} g')
     if not admin and not using_demo and not using_regression and mode == '広げた状態':
         area_reason = _render_area_result(request, product)
         if area_reason is None:
@@ -517,6 +557,7 @@ def render_results(request):
                             foreground_pixels=decision.foreground_pixels, image_pixels=decision.image_pixels,
                             detection=request['parameters'],
                             **({'projected_geometry': request['_geometry']} if not admin else {})))
+    diagnostics.update(request.get('original_geometry', {}))
     render_weight_result(weight=decision.weight_g, product=product, rgb=rgb, mode=mode,
                          using_demo=using_demo, detected_count=decision.used_count, estimator=estimator,
                          diagnostics=diagnostics,

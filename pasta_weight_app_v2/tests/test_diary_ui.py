@@ -176,7 +176,8 @@ assert len(calls) == 1
 field(at.text_input, '料理名').set_value('夕食のパスタ').run()
 assert len(calls) == 1
 upload('#477a32')
-check_recipe('ジェノベーゼ', '夕食のパスタ')
+assert any(notice.value == '写真からの料理候補：ジェノベーゼ' for notice in at.info)
+check_recipe('カルボナーラ', '夕食のパスタ')
 assert len(calls) == 2 and calls[0] != calls[1]
 upload('#a0a0a0')
 check_recipe('カルボナーラ', '夕食のパスタ')

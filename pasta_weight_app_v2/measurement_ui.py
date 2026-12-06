@@ -11,6 +11,7 @@ from measurement_diagnostics import trace
 from nutrition_state import (STANDARD_NUTRITION_NOTE, has_nutrition, snapshot_for_nutrition,
                              standard_nutrition_used)
 from sheetless_area import ESTIMATOR as AREA_ESTIMATOR
+from weight_bias import WEIGHT_BIAS_CORRECTION_G, photo_weight_correction
 from ui_shell import approximate_weight_label
 
 
@@ -38,6 +39,14 @@ def _remember_weights(token):
 
 def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_count,
                          estimator, explanation, db_path=DEFAULT_DB, diagnostics=None, extrapolated=False):
+    admin = st.session_state.get('_app_admin', False)
+    correction = (photo_weight_correction(weight)
+                  if not using_demo and estimator in {AREA_ESTIMATOR, 'opencv'} else None)
+    corrected = correction is not None and not admin
+    if corrected:
+        diagnostics = dict(diagnostics or {}, **correction.diagnostics())
+        weight = correction.corrected_g
+    editable_estimate = estimator == AREA_ESTIMATOR or corrected
     token = _submission_token(rgb, product, mode, weight, detected_count, estimator)
     receipt = st.session_state.setdefault('measurement_saved_results', {}).get(token)
     draft = st.session_state.get('measurement_actual_drafts', {}).get(token, {})
@@ -50,14 +59,18 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
                        + ('換算範囲外の参考値です。' if extrapolated else ''))
         else:
             st.metric(label, f'{weight:.1f} g')
+        if corrected:
+            st.caption(f'補正込みの概算 · 写真の推定 {correction.raw_g:.2f} g ＋ 暫定補正 {WEIGHT_BIAS_CORRECTION_G:g} g')
+        elif admin and correction is not None:
+            st.caption(f'補正前 {correction.raw_g:.2f} g · 一般画面の補正 +{WEIGHT_BIAS_CORRECTION_G:g} g を適用した場合 {correction.corrected_g:.2f} g')
     estimated = weight
-    if estimator == AREA_ESTIMATOR:
+    if editable_estimate:
         saved_estimate = draft.get('estimated_weight')
         estimated = st.number_input('栄養計算に使う概算重量（g）', min_value=0.,
                                     value=weight if saved_estimate is None else saved_estimate,
                                     step=0.1, format='%.2f', key='estimated_weight', disabled=bool(receipt),
                                     on_change=_remember_weights, args=(token,))
-    valid_estimate = estimator != AREA_ESTIMATOR or (
+    valid_estimate = not editable_estimate or (
         estimated is not None and math.isfinite(estimated) and estimated > 0)
     has_actual = st.checkbox('実測重量も記録する（任意）',
                              value=draft.get('known', False), disabled=bool(receipt),
@@ -87,7 +100,8 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
         st.caption('0より大きい概算重量を入力してください。')
     st.caption(f'使用製品：{product["name"]}')
     if nutrit is not None:
-        st.caption(f'{"実測重量" if actual is not None else "推定重量"}から計算した乾麺分です。')
+        source_label = '実測重量' if actual is not None else '入力した概算重量' if estimated != weight else '推定重量'
+        st.caption(f'{source_label}から計算した乾麺分です。')
         if standard_nutrition_used(product):
             st.caption(STANDARD_NUTRITION_NOTE)
     if st.session_state.get('_app_admin') and st.session_state.get('dev_tools_enabled'):
@@ -100,7 +114,7 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
     if st.button('履歴に保存', type='primary', width='stretch',
                  key='measurement_save', disabled=bool(receipt) or not valid_estimate or (has_actual and actual is None)):
         try:
-            if estimator == AREA_ESTIMATOR:
+            if editable_estimate:
                 diagnostics = dict(diagnostics or {}, image_estimated_g=weight)
             saved_id = save_measurement(product_name=product['name'], mode=mode,
                              detected_count=detected_count, estimated_g=estimated,

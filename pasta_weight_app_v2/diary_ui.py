@@ -10,6 +10,9 @@ import uuid
 
 import streamlit as st
 
+from appearance import camera_colors
+from browser_controls import receive_camera_photo
+from photo_preview import render_preview_tools
 from cooking_storage import list_cooking_sessions
 from meal_diary import delete, entries, get, photo_path, save
 from meal_photos import prepare_photo
@@ -186,15 +189,16 @@ def _reset_photo_analysis(draft):
 
 
 def _upload_changed(draft_id, key):
-    uploaded = st.session_state.get(key)
-    draft = _drafts()[draft_id]
+    _set_uploaded_photo(_drafts()[draft_id], key, st.session_state.get(key))
+
+
+def _set_uploaded_photo(draft, key, uploaded):
     if uploaded is None and draft.get('photo_input_key') != key:
         return
     if uploaded is not None:
         content = uploaded.getvalue()
         if content != draft['photo_bytes']:
             _reset_photo_analysis(draft)
-            draft.pop('manual_dish_choice', None)
         draft['photo_input_key'] = key
         draft['photo_bytes'] = content
         draft['photo_name'] = uploaded.name
@@ -369,17 +373,13 @@ def _draft_selector(*, exclude=None):
 
 
 def _render_meal_photo(draft, db_path):
-    draft.setdefault('photo_mode', 'アップロード')
-    mode = _field(st.radio, '写真の追加方法', draft, 'photo_mode',
-                  options=['アップロード', 'カメラ'], horizontal=True)
     upload_key = f"meal_photo_{draft['id']}_{draft.get('upload_generation', 0)}"
-    if mode == 'カメラ':
-        st.caption('カメラが使えないときは、アップロードを選べます。')
-        upload_key += '_camera'
-        st.camera_input('完成料理を撮影', key=upload_key, on_change=_upload_changed,
-                        args=(draft['id'], upload_key))
-    else:
-        st.file_uploader('完成料理の写真（任意）', type=['jpg', 'jpeg', 'png', 'webp'], key=upload_key,
+    st.caption('料理全体とソースの色が分かるように、明るい場所で撮影してください。写真は任意です。')
+    camera_photo = receive_camera_photo(upload_key + '_camera', camera_colors())
+    if camera_photo is not None:
+        _set_uploaded_photo(draft, upload_key + '_camera', camera_photo)
+    with st.expander('写真ボタンが開かないとき', expanded=st.session_state.get('_app_admin', False)):
+        st.file_uploader('別の方法で写真を選ぶ', type=['jpg', 'jpeg', 'png', 'webp'], key=upload_key,
                          on_change=_upload_changed, args=(draft['id'], upload_key))
     valid_photo = True
     rgb = None
@@ -391,6 +391,7 @@ def _render_meal_photo(draft, db_path):
             rgb = draft['photo_rgb']
             with st.container(key='meal_photo_preview'):
                 st.image(rgb, width='stretch')
+            render_preview_tools(rgb, upload_key + '_preview')
         except (ValueError, OSError):
             valid_photo = False
             st.error('写真を読み込めませんでした。JPEG・PNG・WebPの写真を選び直してください。')

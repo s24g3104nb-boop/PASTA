@@ -10,7 +10,8 @@ def test_allowlist_excludes_private_data_and_only_synthetic_images():
     names=[p.as_posix() for p in inputs(ROOT)]
     assert not any('/data/' in p or '/models/' in p or p.endswith(('.sqlite3','.db','.jpg','.csv','.zip')) for p in names)
     assert {p for p in names if p.endswith('.png')}=={'pasta_weight_app_v2/sample_images/demo_spread_12.png','pasta_weight_app_v2/sample_images/demo_bundle_16.png'}
-    for required in ('sheetless_area_v2.json','sheetless_area.py','manual_weight_ui.py','manual_measurement_storage.py','capture_guide_ui.py','research_collection_ui.py'):
+    for required in ('sheetless_area_v2.json','sheetless_area.py','manual_weight_ui.py','manual_measurement_storage.py','capture_guide_ui.py','research_collection_ui.py',
+                     'components/browser_control/index.html','components/mask_brush/index.html'):
         assert 'pasta_weight_app_v2/'+required in names
 
 

@@ -16,6 +16,7 @@ from history_ui import render_history
 from diary_ui import render_diary, render_return_to_meal
 from cooking_ui import render_cooking_page
 from settings_ui import render_guide, render_products
+from appearance import APPEARANCES, preview_palettes
 
 def render_application(*, admin=False):
     st.session_state['_app_admin'] = admin
@@ -96,13 +97,14 @@ def _render_records():
 
 
 def _render_preferences(admin):
-    appearances = ['端末に合わせる', 'ライト', 'ダーク']
-    theme = st.session_state.get('theme_preference', appearances[0])
-    st.selectbox('カラーテーマ', appearances, index=appearances.index(theme),
+    theme = st.session_state.get('theme_preference', APPEARANCES[0])
+    index = APPEARANCES.index(theme) if theme in APPEARANCES else 0
+    st.selectbox('カラーテーマ', APPEARANCES, index=index,
                  key='appearance', on_change=persist_appearance)
+    preview_palettes()
     with st.expander('スマートフォンの接続・カメラ'):
-        st.write('アプリ内のカメラにはHTTPSまたはlocalhostが必要です。'
-                 '開けないときは、スマートフォンのカメラで撮り、写真を選んでください。')
+        st.write('「写真を撮る」で端末がカメラまたはファイル選択を開きます。'
+                 'カメラを開けない場合は、標準カメラで撮影してから「写真をアップロード」を選んでください。')
     if admin:
         with st.expander('撮影・栄養計算のガイド'):
             render_guide()

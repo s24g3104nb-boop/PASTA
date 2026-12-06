@@ -215,3 +215,40 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="combobox"
  .st-key-meal_photo_preview [data-testid="stImage"] img,
  .st-key-meal_step_photo [data-testid="stCameraInput"] video {max-height:min(56vh,400px);}
 }
+
+/* Public app chrome and accessible photo guidance. */
+.stApp:has(.pl-public) :is(#MainMenu,[data-testid="stMainMenu"],[data-testid="stMainMenuPopover"],
+ [data-testid="stToolbar"],[data-testid="stDecoration"],footer) {display:none!important;}
+.pl-photo-guide {padding:clamp(12px,3vw,24px);background:var(--pl-sage);border-radius:22px;color:var(--pl-text);}
+.pl-photo-guide h2 {font-size:clamp(1.2rem,4.9vw,1.8rem)!important;margin:0 0 .8rem;}
+.pl-photo-guide p {margin:.65rem 0;}
+.pl-guide-comparison,.pl-guide-tips {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;}
+.pl-guide-example {margin:0;border-radius:14px;text-align:center;overflow:hidden;padding:8px;font-weight:750;}
+.pl-guide-correct {background:#eaf6e9;color:#225c2b;border:1px solid #438049;}
+.pl-guide-incorrect {background:#fbeae7;color:#892d2a;border:1px solid #a95750;}
+.pl-guide-scene {height:92px;position:relative;}
+.pl-guide-phone,.pl-guide-tray {position:absolute;left:50%;transform:translateX(-50%);background:#292e34;}
+.pl-guide-phone {top:4px;width:45px;height:13px;border:2px solid #58616d;border-radius:5px;}
+.pl-guide-phone::after {content:"";display:block;margin:3px auto;width:5px;height:5px;background:#b1c0b0;border-radius:50%;}
+.pl-guide-incorrect .pl-guide-phone {left:36%;transform:translateX(-50%) rotate(-28deg);}
+.pl-guide-angle {position:absolute;top:22px;left:50%;transform:translateX(-50%);font-size:19px;}
+.pl-guide-incorrect .pl-guide-angle {left:47%;transform:translateX(-50%) rotate(-34deg);}
+.pl-guide-tray {bottom:6px;width:min(85%,112px);height:29px;border-radius:5px;display:grid;place-items:center;}
+.pl-guide-tray::after {content:"";width:72%;height:16px;border-radius:2px;background:repeating-linear-gradient(#ffd474 0 2px,#c68b33 2px 3px);}
+.stApp .pl-guide-tips,.stApp .pl-swatches {list-style:none;padding:0;margin:0;}
+.pl-guide-tips li {background:var(--pl-card);padding:6px 8px;border-radius:9px;font-size:.88rem;}
+.pl-guide-tips span {color:var(--pl-green);font-weight:900;}
+.pl-swatches {display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;}
+.pl-swatches li {background:var(--pl-card);border:1px solid var(--pl-line);border-radius:10px;padding:6px;font-size:.86rem;}
+.pl-swatches span {display:inline-grid;place-items:center;width:24px;height:24px;border-radius:6px;margin-right:5px;}
+:root:has(.pl-theme-colorful) :is(.st-key-home_dry_action,.st-key-weight_hero [data-testid="stMetric"]) {--pl-card:#e5f2dc;--pl-sage:#e5f2dc;}
+:root:has(.pl-theme-colorful) :is(.st-key-home_dish_action,.st-key-meal_step_dish) {--pl-card:#fbe7e4;}
+:root:has(.pl-theme-colorful) :is(.st-key-nutrition_cards,.st-key-meal_step_nutrition) {--pl-card:#fff1cd;}
+:root:has(.pl-theme-colorful) :is(.st-key-diary_calendar,.st-key-home_calendar) {--pl-card:#e1effb;}
+:root:has(.pl-theme-colorful) :is(.st-key-diary_list,.st-key-home_history) {--pl-card:#f0e5fa;}
+
+@media(max-width:640px) {
+ .stApp:has(.pl-public) [data-testid="stMainBlockContainer"] {padding-top:1.1rem;}
+ .stApp:has(.pl-photo-guide) .pl-brand {margin:0 0 .5rem;}
+ .stApp:has(.pl-photo-guide) .st-key-main_nav {margin-bottom:0;padding-block:3px;}
+}

@@ -3,6 +3,9 @@ from html import escape
 from pathlib import Path
 import streamlit as st
 
+from appearance import APPEARANCES, apply_appearance
+from browser_controls import restore_appearance
+
 from sheetless_area import ESTIMATOR as AREA_ESTIMATOR
 
 PAGES = ['ホーム', '記録', '設定']
@@ -25,10 +28,11 @@ def dry_weight_label(row):
 
 
 def shell():
-    theme=st.session_state.get('theme_preference','端末に合わせる')
+    restore_appearance(APPEARANCES)
     st.html(Path(__file__).parent / 'ui' / 'design.css')
-    mode={'ライト':'light','ダーク':'dark'}.get(theme,'auto')
-    st.markdown('<div class="pl-brand pl-theme-'+mode+'"><span aria-hidden="true">≋</span>Pasta Lens<small>ひと皿を、ちょうどよく。</small></div>',unsafe_allow_html=True)
+    mode = apply_appearance()
+    visibility = '' if st.session_state.get('_app_admin') else ' pl-public'
+    st.markdown('<div class="pl-brand pl-theme-'+mode+visibility+'"><span aria-hidden="true">≋</span>Pasta Lens<small>ひと皿を、ちょうどよく。</small></div>',unsafe_allow_html=True)
     return st.radio('メインナビゲーション',PAGES,format_func=lambda name: ':material/'+['home','calendar_month','settings'][PAGES.index(name)]+': '+name,horizontal=True,key='main_nav',label_visibility='collapsed',on_change=_nav_changed)
 
 
@@ -68,7 +72,8 @@ def empty_state(title,body):
 
 
 def persist_appearance():
-    st.session_state['theme_preference']=st.session_state['appearance']
+    st.session_state['theme_preference'] = st.session_state['appearance']
+    st.session_state['appearance_to_store'] = st.session_state['appearance']
 
 
 def _nav_changed():

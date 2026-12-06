@@ -25,24 +25,24 @@ at.run()
 assert at.selectbox(key='which_product').value is None
 assert not any(m.label=='推定重量' for m in at.metric)
 at.selectbox(key='which_product').set_value(p['id']).run()
-assert any(m.value=='4.1 g' for m in at.metric),at.exception
+assert any(m.value=='24.1 g' for m in at.metric),at.exception
 at.checkbox(key='actual_known').check().run()
 at.number_input(key='actual_weight').set_value(10.).run()
 assert any(m.value=='35.0 kcal' for m in at.metric)
 save_product('最初の製品',.88,350,12,2,70,product_id=p['id'])
 at.run()
-assert any(m.value=='5.3 g' for m in at.metric),at.exception
+assert any(m.value=='25.3 g' for m in at.metric),at.exception
 at.button(key='measurement_save').click().run()
 assert len(list_measurements())==1
 save_product('最初の製品',.99,350,12,2,70,product_id=p['id'])
 at.run()
-assert any(m.value=='5.3 g' for m in at.metric)
+assert any(m.value=='25.3 g' for m in at.metric)
 assert at.button(key='measurement_save').disabled
 assert list_measurements()[0]['g_per_strand']==.88
 at.button(key='result_retake').click().run()
 at.session_state['capture_photo']=b
 at.run()
-assert any(m.value=='5.9 g' for m in at.metric)
+assert any(m.value=='25.9 g' for m in at.metric)
 at.radio(key='main_nav').set_value('設定').run()
 assert not any(w.key == 'product_edit_mode' for w in at.selectbox)
 at.radio(key='main_nav').set_value('ホーム').run()
