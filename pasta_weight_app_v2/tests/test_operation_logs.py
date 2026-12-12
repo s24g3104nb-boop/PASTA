@@ -91,7 +91,7 @@ render_results(st.session_state['result_request'])
 
 
 def shown_weights(app):
-    return [metric.value for metric in app.metric if metric.label == '推定重量']
+    return [metric.value for metric in app.metric if metric.label == '乾麺の重さ（推定）']
 
 
 def test_w01_calibrated_separated_strands_show_weight(log_path, monkeypatch):
@@ -133,7 +133,7 @@ def test_w05_detector_failure_is_sanitized_and_recoverable(log_path, monkeypatch
     monkeypatch.setattr(capture_ui, 'detect_spread', fail)
     app = run_count_app(monkeypatch)
     assert not shown_weights(app)
-    assert any('本数の検出を完了できませんでした' in notice.value for notice in app.error)
+    assert any('麺の本数を読み取れませんでした' in notice.value for notice in app.error)
     assert app.button(key='manual_weight_save')
     assert errors(log_path) == [('ERROR', WEIGHT, '乾麺の本数検出 失敗')]
 
@@ -186,7 +186,7 @@ render_manual_weight(st.session_state['product'], db_path=st.session_state['test
                                        kcal_100=0, protein_100=0, fat_100=0, carb_100=0)
     app.run()
     app.number_input[0].set_value(100.).run()
-    assert any('栄養は未計算です' in notice.value for notice in app.info)
+    assert any('栄養情報がありません' in notice.value for notice in app.info)
     app.button(key='manual_weight_save').click().run()
     assert not app.exception
     record, = list_measurements(db)

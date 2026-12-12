@@ -56,14 +56,13 @@ def render_area_candidate(preview, product, content):
         if not os.environ.get('PASTA_MOBILESAM_CHECKPOINT'):
             st.info('このPCでは画像認識モデルが未設定です。通常の推定か実測入力を使えます。')
             return
-        st.caption('乾麺を重ねず、なるべく一層に広げます。紙全体と四隅のマーカーを真上から写してください。')
         render_sheet_guide()
         line = st.number_input('定規で測った印刷確認線（mm）', min_value=1., value=None, step=.1,
                                key='area_print_line')
         flat = st.checkbox('シートを平らな台に固定した', key='area_flat')
         layer = st.checkbox('乾麺をシートと同じ高さに一層で置いた', key='area_layer')
         signature = (photo_id, product['id'], line, flat, layer)
-        if st.button('AIで乾麺の範囲を抽出する', key='area_run', width='stretch'):
+        if st.button('乾麺の範囲を抽出する', key='area_run', width='stretch'):
             previous = st.session_state.get('a4_area_result')
             try:
                 with st.spinner('このPCで乾麺の範囲を抽出しています…'):
@@ -75,11 +74,11 @@ def render_area_candidate(preview, product, content):
                 log_info(WEIGHT, '乾麺の面積抽出 完了')
             except (OSError, ValueError, ImportError, RuntimeError):
                 log_error(WEIGHT, '乾麺の面積抽出 失敗')
-                st.error('AIで抽出できませんでした。モデルの設定を確認するか、通常の解析・実測入力を使ってください。')
+                st.error('乾麺の範囲を抽出できませんでした。モデルの設定を確認するか、通常の解析・実測入力を使ってください。')
         result = st.session_state.get('a4_area_result')
         if not result or result['signature'] != signature:
             return
-        st.image(result['overlay'], caption='青緑色がAIで抽出した可視領域', width='stretch')
+        st.image(result['overlay'], caption='青緑色は乾麺として抽出した範囲です。', width='stretch')
         st.caption(f"画像内の占有率 {result['shape']['mask_fraction']:.1%}")
         area = result['area_mm2']
         if area is None:
@@ -93,12 +92,12 @@ def render_area_candidate(preview, product, content):
             evidence = dict(original_sha256=photo_id, backend=result['backend'],
                             projection_status=result['projection']['status'], area_mm2=area,
                             flat_layer_and_mask_confirmed=True, product_name=product['name'])
-            st.download_button('面積と検品記録を取得', json.dumps(evidence, ensure_ascii=False, indent=2),
+            st.download_button('面積と検品記録をダウンロード', json.dumps(evidence, ensure_ascii=False, indent=2),
                                file_name='pasta_area_review.json', mime='application/json',
                                key='area_review_download', on_click='ignore')
             return _render_estimate(result, preview, product, area)
         else:
-            st.caption('写真と抽出範囲を見比べてから、実寸の検品記録を取得できます。')
+            st.caption('元の写真と見比べてチェックすると、検品記録をダウンロードできます。')
 
 
 def _render_estimate(result, preview, product, area):
@@ -135,6 +134,6 @@ def _render_estimate(result, preview, product, area):
     if result['saved']:
         from diary_ui import start_diary
         st.success('面積による測定を保存しました。')
-        st.button('この乾麺で料理を記録する', key='area_to_diary',
+        st.button('この乾麺で食事を記録する', key='area_to_diary',
                   on_click=start_diary, kwargs={'measurement_id':result['saved']})
     return bool(result['saved'])

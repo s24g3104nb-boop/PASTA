@@ -1,4 +1,4 @@
-"""Read-only installation check. Never creates or migrates user databases."""
+"""配布物と実行環境を照合する。利用者のデータベースは開かない。"""
 from pathlib import Path
 import argparse
 import hashlib
@@ -35,9 +35,12 @@ def verify_files(root, *, source=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--setup', action='store_true', help='セットアップ完了後の案内を表示する')
+    mode.add_argument('--lan', action='store_true', help='LAN接続を許可する前に注意事項を表示する')
     args = parser.parse_args()
     if sys.version_info[:2] != (3, 12):
-        print('Python 3.12 が必要です。setup_windows.bat を確認してください。')
+        print('Python 3.12 が必要です。インストール後に setup_windows.bat を実行してください。')
         return 1
     try:
         from launch_windows import application_root
@@ -50,9 +53,17 @@ def main():
             raise ValueError('OpenCVのマーカー機能がありません')
     except (ValueError, ImportError, OSError) as exc:
         print('起動前の確認に失敗しました:', exc)
-        print('新しく展開し直すか、setup_windows.bat を実行してください。')
+        print('ファイルが不足している場合は、ZIPを別のフォルダーに展開してください。ライブラリのエラーは setup_windows.bat を再実行してください。')
         return 1
-    print('必要ファイル・Python・依存ライブラリを確認しました。')
+    if args.setup:
+        print('セットアップが完了しました。start_windows.bat を実行してください。')
+    elif args.lan:
+        print('信頼できる家庭内ネットワークでのみ使ってください。')
+        print('ログイン機能がないため、同じネットワークの人に記録が見える場合があります。')
+        print('インターネットへの公開、ルーターのポート開放、公衆Wi-Fiでの利用は避けてください。')
+        print('LAN接続を有効にしますか？')
+    else:
+        print('必要ファイル・Python・依存ライブラリを確認しました。')
     return 0
 
 

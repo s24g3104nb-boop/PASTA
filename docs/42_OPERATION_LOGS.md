@@ -2,7 +2,9 @@
 
 ## ログの仕様
 
-重量推定、栄養計算、記録管理は、アプリを起動したPCの `PASTA_DATA_DIR/logs/pasta_lens.log` にUTF-8で記録します。`PASTA_DATA_DIR` を指定しない場合は `pasta_weight_app_v2/data` です。Windows配布版は起動バッチから指定された、配布フォルダー内のデータ保存先を使います。1行にUTC日時、INFOまたはERROR、機能名、固定の処理メッセージが入ります。1MiBで切り替え、直近3世代の旧ログを保持します。
+操作ログは、アプリを起動したPCの保存フォルダー内にある `logs/pasta_lens.log` で確認できます。既定の保存先はソース版が `pasta_weight_app_v2/data/`、Windows配布版が `user_data/` です。`PASTA_DATA_DIR` を指定した場合は、そのフォルダーを使います。
+
+ログの文字コードはUTF-8です。1行に日時（UTC）、INFOまたはERROR、機能名、処理内容を記録します。ファイルが1 MiBに達すると切り替え、直近3世代を残します。
 
 | 機能 | INFOの例 | ERRORの例 | 仕様どおりの拒否・データなし |
 |---|---|---|---|

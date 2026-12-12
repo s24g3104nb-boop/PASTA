@@ -124,7 +124,7 @@ def test_additive_migration_preserves_legacy_and_saved_snapshot(tmp_path):
 def test_batch_confirmation_and_missing_record_required(tmp_path):
     db, measurement_id = setup_db(tmp_path)
     common = dict(selected_dish='その他／不明', ingredients=[], servings=1, db_path=db)
-    with pytest.raises(ValueError, match='同一調理バッチ'):
+    with pytest.raises(ValueError, match='この料理に使った乾麺の記録'):
         save_cooking_session(measurement_id=measurement_id,
                              confirmed_same_batch=False, **common)
     with pytest.raises(ValueError, match='ありません'):
@@ -210,7 +210,7 @@ def test_same_measurement_reuse_refused_and_old_duplicates_preserved(tmp_path):
     values = dict(measurement_id=measurement_id, selected_dish='カルボナーラ',
                   confirmed_same_batch=True, ingredients=ingredients(), servings=2, db_path=db)
     save_cooking_session(**values)
-    with pytest.raises(ValueError, match='二重計上'):
+    with pytest.raises(ValueError, match='使用済み'):
         save_cooking_session(**values)
     with sqlite3.connect(db) as con:
         con.execute('''INSERT INTO cooking_sessions
@@ -221,7 +221,7 @@ def test_same_measurement_reuse_refused_and_old_duplicates_preserved(tmp_path):
     rows = list_cooking_sessions(db)
     assert len(rows) == 2
     assert all(row['duplicate_measurement_count'] == 2 for row in rows)
-    with pytest.raises(ValueError, match='二重計上'):
+    with pytest.raises(ValueError, match='使用済み'):
         save_cooking_session(**values)
     assert len(list_cooking_sessions(db)) == 2
 

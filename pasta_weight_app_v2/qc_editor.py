@@ -1,4 +1,4 @@
-"""元画素座標のブラシと、承認状態を引き継がないUndo/Redo。"""
+"""元画像の座標でマスクを修正する。編集履歴には承認状態を含めない。"""
 from __future__ import annotations
 import base64
 import hashlib
@@ -17,7 +17,7 @@ def brush_edit(mask, points, radius, *, erase=False, excluded_rects=()):
     mask=_mask(mask);h,w=mask.shape
     radius=_integer(radius,'ブラシ半径',1,100)
     if not isinstance(points,list) or not 1<=len(points)<=5001 or not isinstance(erase,bool):
-        raise ValueError('ブラシの点列・操作が不正です。')
+        raise ValueError('ブラシの線を読み取れませんでした。もう一度なぞってください。')
     coords=[]
     for p in points:
         if not isinstance(p,list) or len(p)!=2:raise ValueError('ブラシの座標は[x,y]です。')

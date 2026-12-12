@@ -17,11 +17,11 @@ def dataset(tmp_path):
             weight_verified='YES',group_verified='YES',qc_status='APPROVED',leakage_checked='YES'))
     path=tmp_path/'labels.csv'
     def write():
-        with path.open('w') as f:
+        with path.open('w', newline='', encoding='utf-8') as f:
             w=csv.DictWriter(f,fieldnames=rows[0]);w.writeheader();w.writerows(rows)
     write()
     calibration=tmp_path/'calibration.json'
-    calibration.write_text(json.dumps({'fixture':dict(product_id='fixture',diameter_mm=1.6,length_mm=250,weighed_strands=50,weighed_mass_g=25)}))
+    calibration.write_text(json.dumps({'fixture':dict(product_id='fixture',diameter_mm=1.6,length_mm=250,weighed_strands=50,weighed_mass_g=25)}), encoding='utf-8')
     return path,calibration,rows,write
 
 
@@ -45,10 +45,10 @@ def test_fixed_split_comparison_and_no_test_label_training(tmp_path):
     assert r['production_eligible'] is False
     assert len(r['reports']['test']['paired'])==15
     assert r['reports']['test']['geometry']['overall']['failed']==1
-    first=json.loads((tmp_path/'first/models.json').read_text())
+    first=json.loads((tmp_path/'first/models.json').read_text(encoding='utf-8'))
     rows[4]['actual_weight_g']=55;write()
     run(path,cal,tmp_path/'second',True)
-    second=json.loads((tmp_path/'second/models.json').read_text())
+    second=json.loads((tmp_path/'second/models.json').read_text(encoding='utf-8'))
     assert first['models']==second['models']
     assert first['dataset_sha256']!=second['dataset_sha256']
     with pytest.raises(ValueError):load_model(tmp_path/'first/models.json')

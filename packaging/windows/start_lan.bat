@@ -1,11 +1,10 @@
 @echo off
-chcp 65001 >nul
-setlocal
-cd /d "%~dp0"
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
 if not exist "start_windows.bat" (
- echo start_windows.bat がありません。ZIPをすべて展開してください。
+ echo Missing start_windows.bat. Extract the entire ZIP and try again.
  pause
  exit /b 1
 )
-call "%~dp0start_windows.bat" --lan
+call "start_windows.bat" --lan
 exit /b %errorlevel%

@@ -142,12 +142,12 @@ def run(originals,output):
         code_revision=subprocess.check_output(['git','rev-parse','HEAD'],cwd=base).decode().strip(),
         versions=dict(python=platform.python_version(),opencv=cv2.__version__,numpy=np.__version__),
         runtime_parameters=params,rows=rows,associations=correlations(rows))
-    (output/'diagnostics.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
+    (output/'diagnostics.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False), encoding='utf-8')
     columns=['image_id','nominal_weight_g','capture_mode','detected_count','mask_area_px','mask_fraction','components','components_area_ge160','largest_component_fraction','long_axis_px','short_axis_px','rect_density','contour_perimeter_px','no_closing_components','closing_added_pixels','library_default_count','no_closing_largest_fraction','skeleton_length_512','skeleton_width_512','skeleton_density_512']
     with (output/'features.csv').open('w',encoding='utf-8',newline='') as f:
         w=csv.DictWriter(f,fieldnames=columns,extrasaction='ignore');w.writeheader();w.writerows(rows)
     cards=''.join(f'<article><h2>{html.escape(r["image_id"])} / {r["nominal_weight_g"]}g / {html.escape(r["capture_mode"])}</h2><p>検出候補数 {r["detected_count"]}（本数の正解ではありません）・重量予測なし</p><a href="{r["image_id"]}/panel.jpg"><img loading="lazy" src="{r["image_id"]}/panel.jpg"></a><p>'+ ' · '.join(f'<a href="{r["image_id"]}/{k}.png">{label}</a>' for k,label in [('original','入力画像'),('mask','マスク'),('detections','検出'),('components','連結成分'),('contours','輪郭'),('skeleton_512','骨格'),('no_closing','結合処理前')])+'</p></article>' for r in rows)
-    (output/'index.html').write_text('<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pasta Lens 写真診断</title><style>body{font-family:sans-serif;background:#faf8f2;margin:24px;color:#29352e}article{background:white;border:1px solid #ddd;border-radius:16px;padding:16px;margin:20px 0}img{width:100%;max-width:1260px}h2{font-size:18px}</style><h1>15枚のOpenCV診断</h1><p>非公開・検品未承認。全15枚は同一試料系列。学習・独立精度評価は実施していません。色マスクには背景や手が含まれます。マスクの面積・骨格はパスタの真の面積・長さではありません。</p>'+cards)
+    (output/'index.html').write_text('<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Pasta Lens 写真診断</title><style>body{font-family:sans-serif;background:#faf8f2;margin:24px;color:#29352e}article{background:white;border:1px solid #ddd;border-radius:16px;padding:16px;margin:20px 0}img{width:100%;max-width:1260px}h2{font-size:18px}</style><h1>15枚のOpenCV診断</h1><p>非公開・検品未承認。全15枚は同一試料系列。学習・独立精度評価は実施していません。色マスクには背景や手が含まれます。マスクの面積・骨格はパスタの真の面積・長さではありません。</p>'+cards, encoding='utf-8')
     return report
 
 if __name__=='__main__':

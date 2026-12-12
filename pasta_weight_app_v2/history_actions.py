@@ -11,14 +11,14 @@ def change_measurement(ident, *, actual_g=None, archive=False, db_path=DEFAULT_D
     if not archive:
         import math
         if actual_g is None or not math.isfinite(actual_g) or actual_g<=0:
-            raise ValueError('実測重量は0より大きい有限数で入力してください。')
+            raise ValueError('はかりで測った重さを、0 gより大きい数値で入力してください。')
     with sqlite3.connect(db_path) as con:
         con.row_factory=sqlite3.Row
         row=con.execute('SELECT * FROM measurements WHERE id=?',(ident,)).fetchone()
-        if row is None:raise ValueError('履歴が見つかりません。')
+        if row is None:raise ValueError('この記録が見つかりません。測定履歴から選び直してください。')
         tables={r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         if 'cooking_sessions' in tables and con.execute('SELECT 1 FROM cooking_sessions WHERE measurement_id=?',(ident,)).fetchone():
-            raise ValueError('保存した料理で使用中の履歴です。料理との対応を保つため変更・削除できません。')
+            raise ValueError('保存した料理で使用中の記録です。この重さを変更または削除すると料理の記録と合わなくなるため、編集できません。')
         con.execute('CREATE TABLE IF NOT EXISTS measurement_edits (id INTEGER PRIMARY KEY, measurement_id INTEGER NOT NULL, created_at TEXT NOT NULL, action TEXT NOT NULL, previous_json TEXT NOT NULL, actual_g REAL)')
         con.execute('INSERT INTO measurement_edits(measurement_id,created_at,action,previous_json,actual_g) VALUES(?,?,?,?,?)',
                     (ident,datetime.now(timezone.utc).isoformat(),'archive' if archive else 'actual_weight',json.dumps(dict(row),ensure_ascii=False),actual_g))

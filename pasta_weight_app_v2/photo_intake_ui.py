@@ -1,4 +1,4 @@
-"""私有写真パッケージの受領、重量確認、マスク検品を学習登録から分離する。"""
+"""研究用の写真を取り込み、実測重量とマスクを確認してから学習候補に登録する画面。"""
 from __future__ import annotations
 
 import hashlib
@@ -55,16 +55,16 @@ def _json(text, label):
 def render_photo_intake(db_path=DEFAULT_DB):
     init_db(db_path)
     root = Path(db_path).resolve().parent / 'Pasta_Lens_42_Photos'
-    st.subheader('写真パッケージ：受領・確認待ち・検品')
+    st.subheader('研究用写真の取り込みと検品')
     if st.session_state.get('intake_flash'):
         st.success(st.session_state.pop('intake_flash'))
-    st.caption('写真・マスク・重量確認表はローカルの同じPasta_Lens_42_Photosフォルダへ統合します。'
-               'この段階では学習データへ登録せず、重量や麺の形を推測で確定しません。')
+    st.caption('写真・マスク・重量確認表の保存先は、このPCの Pasta_Lens_42_Photos フォルダーです。'
+               '取り込んだ後で重量とマスクを確認し、学習に使う写真を選びます。')
     _render_uploads(root, db_path)
     _render_revision(root,db_path)
     manifest = root / 'dataset' / 'metadata' / 'labels_NEED_CONFIRMATION.csv'
     if not manifest.is_file():
-        st.info('重量確認用マニフェストが未受信です。00番ZIPまたはメタデータを配置してから検査してください。')
+        st.info('重量確認用マニフェストが未受信です。00番のZIPを取り込むか、重量確認表のCSVを所定の場所に置いてください。')
         return
     try:
         load_manifest(root, db_path=db_path)
@@ -83,7 +83,7 @@ def render_photo_intake(db_path=DEFAULT_DB):
              f"学習登録済み: {sum(row.get('training_sample_id') is not None for row in rows)}枚")
     verified = [r for r in rows if _verified(r.get('weight_verified')) and _verified(r.get('group_verified'))]
     st.caption(f"確認済み計量バッチ: {len({r['batch_id'] for r in verified})} ／ "
-               f"確認済み撮影セッション: {len({r['session_id'] for r in verified})}。枚数と独立した試料数は異なります。")
+               f"確認済み撮影セッション: {len({r['session_id'] for r in verified})}。同じ麺を複数回撮った写真も1枚ずつ数えています。")
     all_rows=rows
     statuses = ['すべて','確定重量','候補重量','QC未承認','学習登録済み']
     status = st.selectbox('写真台帳の絞り込み',statuses,key='intake_status_filter')
@@ -115,26 +115,26 @@ def _render_revision(root,db_path):
     if not manifest.exists(): return
     try:
         from pasta_weight_app_v2.dataset_revision import revision_plan,apply_revision
-        with st.expander('最新CSVのラベル訂正・追加写真（差分確認）'):
+        with st.expander('最新のCSVと台帳を比較する'):
             plan=revision_plan(private,root,manifest,db_path)
             inv=plan['inventory']
             st.write(f"受領 {inv['received']} / {inv['expected']}、検証済み {inv['valid']}枚。")
-            st.caption('確定ラベルと候補を区別します。撮影・計量・物理試料の対応、画像QCは別途確認が必要です。')
+            st.caption('「確定」は重量だけを指します。写真と試料・計量記録の対応や、マスクの状態は別に確認してください。')
             st.dataframe(pd.DataFrame([dict(ID=c['image_id'],旧重量=(c['before'] or {}).get('weight_g'),
                 新重量=c['after']['weight_g'],確定=bool(c['after']['weight_verified']),変更=c['changed']) for c in plan['changes']]),hide_index=True)
             st.code(plan['plan_sha256'],language=None)
-            if st.button('差分を保存しバックアップ後に最新ラベルを適用',key='intake_apply_revision',
+            if st.button('バックアップして最新ラベルを適用',key='intake_apply_revision',
                          disabled=inv['valid']!=inv['expected'] or not any(c['changed'] for c in plan['changes'])):
                 result=apply_revision(private,root,manifest,plan['plan_sha256'],db_path)
-                _refresh(f"訂正を保存しました。{result['changed']}枚。学習は開始していません。")
+                _refresh(f"{result['changed']}枚のラベルを更新しました。")
     except ERRORS as exc:
         st.error(f'最新CSVの検査に失敗しました: {exc}')
 
 
 def _render_uploads(root, db_path):
     with st.expander('分割ZIP・元JPEGを受け取る'):
-        st.caption('00〜06は独立ZIPです。同名原本や異なる内容を無断で上書きしません。'
-                   '写真を公開GitHubへ送信する操作はありません。添付ツールは実行しません。')
+        st.caption('00〜06のZIPは1つずつ取り込めます。元の写真はこのPCに保存し、同名で内容が異なるファイルは上書きしません。'
+                   'ZIPに含まれるツールは実行しません。')
         with st.form('intake_upload_form'):
             archives = st.file_uploader('分割ZIP（00〜06）', type=['zip'], accept_multiple_files=True,
                                          key='intake_zip_upload')
@@ -183,8 +183,8 @@ def _show_inventory(inventory, rows):
             {'撮影群': group, '台帳件数': sum(row['capture_group_id'] == group for row in rows),
              '原本受領数': sum(row['capture_group_id'] == group and row['filename'] in received for row in rows)}
             for group in groups]), hide_index=True, width='stretch')
-    st.caption('元JPEGのファイル名・SHA-256・デコード検査による状況です。'
-               'チャットの縮小表示や検品一覧を原本受領と数えません。')
+    st.caption('原本の受領状況は、元のJPEGのファイル名、SHA-256、画像を開けるかで確認します。'
+               'プレビューの枚数は別に集計します。')
 
 
 def _render_group_confirmation(rows, root, db_path):
@@ -193,17 +193,17 @@ def _render_group_confirmation(rows, root, db_path):
         group_id = st.selectbox('確認する撮影グループ', groups, key='intake_group')
         group_rows = [row for row in rows if row['capture_group_id'] == group_id]
         st.write(f'対象: {len(group_rows)}枚', [row['filename'] for row in group_rows])
-        st.warning('グループ名に20g等が含まれても確定値ではありません。'
-                   '異なる計量が混在する場合は下の写真別設定でグループを分けてから確認してください。')
+        st.warning('「20g」などのグループ名は仮の目印です。計量記録と照合してください。'
+                   '別々に量った写真が含まれる場合は、写真ごとの設定でグループを分けてください。')
         product_names = {str(product['id']): product['name'] for product in list_products(db_path)
                          if not product['name'].startswith('デモ用')}
         with st.form(f'intake_confirm_group_{group_id}'):
-            weight = st.number_input('このグループの実測重量（g、確認した値のみ）', min_value=0.001,
+            weight = st.number_input('このグループの実測重量（g）', min_value=0.001,
                                       value=None, step=.1, key=f'intake_group_weight_{group_id}')
-            batch_id = st.text_input('実際の秤量バッチID', key=f'intake_group_batch_{group_id}')
-            session_id = st.text_input('実際の撮影セッションID', key=f'intake_group_session_{group_id}',
+            batch_id = st.text_input('秤量バッチID', key=f'intake_group_batch_{group_id}')
+            session_id = st.text_input('撮影セッションID', key=f'intake_group_session_{group_id}',
                                        help='別グループでも同じ撮影セッションなら同じIDにしてください。')
-            physical_id = st.text_input('実際の物理試料ID（同じ麺の再使用・追加なら共通ID）',key=f'intake_group_physical_{group_id}')
+            physical_id = st.text_input('物理試料ID（麺を再使用・追加した場合は共通）',key=f'intake_group_physical_{group_id}')
             product_id = st.selectbox('このグループの実製品', [None] + list(product_names),
                                        format_func=lambda key: '実製品を選択してください' if key is None
                                        else product_names[key], key=f'intake_group_product_{group_id}')
@@ -212,7 +212,7 @@ def _render_group_confirmation(rows, root, db_path):
                                 key=f'intake_group_same_{group_id}')
             submit = st.form_submit_button('このグループの重量と対応を確定')
         if not product_names:
-            st.info('先に「パスタデータ」で実製品を登録してください。仮のデモ製品では確定できません。')
+            st.info('先に設定の「製品・校正」で、撮影した製品を登録してください。')
         if submit:
             try:
                 if product_id is None:
@@ -220,7 +220,7 @@ def _render_group_confirmation(rows, root, db_path):
                 confirm_group(root, group_id, weight, batch_id=batch_id, session_id=session_id,
                               product_id=product_id, confirmed_same_batch=same,
                               confirmed_by=reviewer, db_path=db_path,physical_sample_id=physical_id)
-                _refresh('グループの実測重量と計量の対応を保存しました。学習はまだ開始していません。')
+                _refresh('グループの実測重量と計量記録の対応を保存しました。')
             except ERRORS as exc:
                 st.error(f'重量を確定できません: {exc}')
 
@@ -260,9 +260,9 @@ def _render_photo(row, db_path):
         try:
             rgb = load_preview(row)
             preview_only = True
-            st.warning('受領済みプレビューを表示しています。原本SHA-256とは別の画像です。検品する場合はプレビュー版として明示確認し、原本とは区別して保存します。')
+            st.warning('受領済みプレビューを表示しています。ここで保存する検品結果は、プレビュー版だけに適用します。')
         except ERRORS:
-            st.info(f'この写真の検証済み原本をまだ読み込めません。元JPEGが必要です: {exc}')
+            st.info(f'この写真の検証済み原本をまだ読み込めません。台帳に対応する元のJPEGを取り込んでください。詳細：{exc}')
             return
     st.caption(f'EXIF正規化後の画素寸法: 幅{rgb.shape[1]} × 高さ{rgb.shape[0]}。'
                'ROI・マスクはこの画素座標で指定し、画像サイズは変更しません。')
@@ -312,11 +312,11 @@ def _render_photo(row, db_path):
             audit = audit_mask(rgb,mask,forbidden_rects=candidate.get('excluded_rects',[]))
             st.write('除外領域の残存画素:',audit['forbidden_foreground_pixels'])
             if not audit['forbidden_regions_supplied']:
-                st.caption('除外矩形は未指定です。秤数字・小物・文字の漏洩がないかを別途確認してください。')
+                st.caption('除外範囲は未指定です。はかりの数字や小物、文字が残っていないか確認してください。')
             st.caption(f'保持画素: {np.count_nonzero(mask)} / {mask.size}。画素数は重量・本数の真値ではありません。')
             for warning in candidate.get('warnings', []):
                 st.warning(warning)
-            st.write('自動検品フラグ（承認ではありません）',quality_flags(rgb,mask))
+            st.write('自動検査で確認が必要な項目',quality_flags(rgb,mask))
         with st.expander('境界を拡大して比較・除外候補を確認'):
             rect_text=st.text_input('拡大領域 [x1,y1,x2,y2]',value=json.dumps([0,0,min(600,rgb.shape[1]),min(600,rgb.shape[0])]),key=f'intake_zoom_{ident}')
             try:
@@ -348,7 +348,7 @@ def _render_photo(row, db_path):
     if row.get('training_sample_id') is not None:
         st.success(f"学習候補へ登録済み: ID {row['training_sample_id']}")
     else:
-        st.caption('重量・計量対応・実製品・撮影状態・マスク・秤数字の除外を確認した写真だけ登録できます。')
+        st.caption('登録前に、実測重量、計量記録との対応、製品、撮影状態を確認してください。マスクの検品では、はかりの数字が残っていないことも確認します。')
         if st.button('確認済み写真を学習候補へ登録', key=f'intake_promote_{ident}', disabled=not ready):
             try:
                 sample_id = promote_photo(ident, db_path=db_path)
@@ -362,8 +362,8 @@ def _render_candidate_editor(row, rgb, candidate_key,prepared=None):
     full_roi = json.dumps(prepared['transform']['roi_xyxy'] if prepared else [0, 0, rgb.shape[1], rgb.shape[0]])
     review = json.loads(row.get('review_json') or '{}')
     with st.expander('仮マスクを作成・修正する', expanded=True):
-        st.caption('色抽出は仮の候補です。自動の膨張・穴埋めはせず、手動ポリゴンで追加・消去します。'
-                   '秤表示などの除外矩形は最後に適用します。矩形xyxyは右端・下端を含まない座標です。')
+        st.caption('色から抽出したマスクを確認し、足りない部分や余分な部分をポリゴンで修正します。'
+                   '自動の膨張・穴埋めは行いません。はかりの表示などの除外矩形は最後に適用します。右端と下端の座標は矩形に含みません。')
         with st.form(f'intake_candidate_form_{ident}'):
             method = st.selectbox('候補作成方式',['従来のHSV候補','支持領域で背景を抑える候補','Lab色空間の比較候補','現在の候補へ手動修正だけ適用'],key=f'intake_method_{ident}')
             support = st.text_area('支持ポリゴン（任意・背景を抑える方式用、[[x,y],...]）',value='',key=f'intake_support_{ident}')
@@ -414,14 +414,14 @@ def _render_candidate_editor(row, rgb, candidate_key,prepared=None):
                     processing_context=dict(roi_xyxy=_json(roi,'ROI'),method='uploaded-mask' if uploaded else method)))
                 st.session_state.pop(f'intake_shape_confirmed_{ident}', None)
                 st.session_state.pop(f'intake_leakage_confirmed_{ident}', None)
-                st.success('未検品の候補を作成しました。下の元画像・マスク・オーバーレイで確認してください。')
+                st.success('候補を作成しました。元画像、マスク、重ね合わせ画像を見比べて検品してください。')
             except ERRORS as exc:
                 st.error(f'候補を作成できません: {exc}')
 
 
 def _render_brush(rgb,key,ident):
     if key not in st.session_state:return
-    with st.expander('ブラシ修正・Undo / Redo'):
+    with st.expander('ブラシでマスクを修正する'):
         left,right=st.columns(2)
         for col,direction,label in ((left,'undo','修正を戻す'),(right,'redo','修正をやり直す')):
             if col.button(label,key=f'intake_{direction}_{ident}',disabled=not st.session_state.get(key+'_'+direction)):
@@ -449,12 +449,12 @@ def _render_review(row, candidate, db_path,preview_only=False):
     with st.form(f'intake_review_form_{ident}'):
         variant_confirmed = not preview_only
         if preview_only:
-            variant_confirmed = st.checkbox('原本ではなく、受領ハッシュで識別したプレビュー版の検品として保存します',key=f'intake_preview_confirm_{ident}')
+            variant_confirmed = st.checkbox('受領時のハッシュで識別したプレビュー版の検品結果として保存する',key=f'intake_preview_confirm_{ident}')
         reviewer = st.text_input('検品した人・確認記録', key=f'intake_review_by_{ident}')
         notes = st.text_area('欠落・混入の確認と修正内容', key=f'intake_review_notes_{ident}')
-        shape = st.checkbox('加工前と比較し、麺の先端・形状・本数の見え方を損なわず、背景混入もないと確認しました',
+        shape = st.checkbox('元画像と見比べて、麺の先端・形・本数の見え方が保たれ、背景の混入がないことを確認した',
                              key=f'intake_shape_confirmed_{ident}')
-        leakage = st.checkbox('秤の数字など重量が分かる領域がマスク内に残っていないことを確認しました',
+        leakage = st.checkbox('はかりの数字など、重さが分かる部分がマスクに残っていないことを確認した',
                                key=f'intake_leakage_confirmed_{ident}')
         approve = st.form_submit_button('プレビュー版マスクを検品済みとして保存' if preview_only else 'このマスクを検品済みとして保存')
         reject = st.form_submit_button('未承認へ差し戻す')
@@ -472,6 +472,6 @@ def _render_review(row, candidate, db_path,preview_only=False):
                         reviewer=reviewer, shape_confirmed=shape, leakage_checked=leakage,
                         notes=notes, db_path=db_path,source_variant='preview' if preview_only else 'original',
                         processing_context=candidate.get('processing_context'))
-            _refresh('検品内容を保存しました。重量等の確認後、別ボタンで学習候補へ登録できます。')
+            _refresh('検品結果を保存しました。重量と撮影条件を確認してから、学習候補に登録してください。')
         except ERRORS as exc:
             st.error(f'検品済みとして保存できません: {exc}')

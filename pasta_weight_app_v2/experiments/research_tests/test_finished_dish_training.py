@@ -90,7 +90,7 @@ def test_emit_validated_head_with_no_private_metadata(tmp_path, monkeypatch):
     assert restored.select(np.zeros(EMBEDDING_SIZE), STANDARD_DISH_NAMES[0]) is None
     with pytest.raises(ValueError, match='does not match'):
         LinearDishHead.load(artifact, 'wrong-checkpoint')
-    assert json.loads((tmp_path/'out'/'metrics.json').read_text()) == results
+    assert json.loads((tmp_path/'out'/'metrics.json').read_text(encoding='utf-8')) == results
     artifact.write_text(json.dumps({**head.artifact(train.CHECKPOINT_SHA256), 'weights': {}}))
     with pytest.raises(ValueError, match='Invalid dish classifier coefficients'):
         LinearDishHead.load(artifact, train.CHECKPOINT_SHA256)

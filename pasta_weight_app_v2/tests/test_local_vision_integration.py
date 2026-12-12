@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import json
 import os
+import secrets
 import subprocess
 import sys
 
@@ -191,7 +192,7 @@ assert not fresh.exception and len(fresh.get('camera_input')) == 1
     result = subprocess.run([sys.executable,'-c',script], cwd=APP.parent, capture_output=True, text=True,
                             env=dict(os.environ, PASTA_DATA_DIR=str(tmp_path/'public'),
                                      PASTA_ADMIN_DATA_DIR=str(tmp_path/'admin'),
-                                     PASTA_ADMIN_PASSWORD='fixture-only-phrase'), timeout=75)
+                                     PASTA_ADMIN_PASSWORD=secrets.token_hex(18)), timeout=75)
     assert result.returncode == 0, result.stdout + result.stderr
 
 

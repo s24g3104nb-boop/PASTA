@@ -11,4 +11,8 @@
 - [Cloudflare Tunnelセットアップ](https://developers.cloudflare.com/tunnel/get-started/)
 - [Streamlit Community Cloud](https://docs.streamlit.io/deploy/streamlit-community-cloud)
 
-**注意**：サービスやAPIは将来変更される。トンネル／認証／ストリーミングの制約は作業時に公式資料を確認する。
+## 画面の言葉を選ぶとき
+
+ホームのボタンには操作を書く。写真を読めなかったときは、原因を推測するより、使える形式と写真を選び直す手順を示す。この二点は、ボタンの意味が単独でも伝わるか、エラーを読んだ人が操作を続けられるか、という観点で見直した。 [SmartHR Design System「その他のUIテキスト」](https://github.com/kufu/smarthr-design-system/blob/main/src/content/articles/products/contents/ui-text/app-writing.mdx) ／ [エラーメッセージの考え方](https://github.com/kufu/smarthr-design-system/blob/main/src/content/articles/products/contents/error-messages/overview.mdx)
+
+乾麺の結果では、表示された重さに暫定補正が含まれることを数値のすぐ下に置いた。撮影前に知りたいことと、結果を使う前に知りたいことは違うため、情報を読む順序を画面ごとに決めた。 [Microsoft Writing Style Guide](https://github.com/MicrosoftDocs/microsoft-style-guide/blob/main/styleguide/top-10-tips-style-voice.md)

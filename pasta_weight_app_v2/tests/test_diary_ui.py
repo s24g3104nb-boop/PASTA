@@ -57,7 +57,7 @@ assert entries()[0]['cooking_session_id'] is not None
 assert entries()[0]['nutrition_status']=='confirmed_amounts'
 at.button(key='meal_detail_back').click().run()
 at.text_input(key='diary_filter_query').set_value('なし').run()
-assert any('0件' in x.value for x in at.caption)
+assert any('該当する記録は0件です' in x.value for x in at.info)
 at.text_input(key='diary_filter_query').set_value('').run()
 at.radio(key='diary_view').set_value('カレンダー').run()
 assert at.button(key='diary_add_selected_day')
@@ -89,11 +89,11 @@ at.button(key='home_meal').click().run()
 select=lambda label: next(w for w in at.selectbox if w.label==label)
 number=lambda label: next(w for w in at.number_input if w.label==label)
 caption=lambda text: any(text in w.value for w in at.caption)
-select('標準レシピの料理').set_value('カルボナーラ').run()
+select('標準レシピ（任意）').set_value('カルボナーラ').run()
 at.button(key='meal_use_recipe').click().run()
 assert not at.exception and number('乾麺の参考重量（g）').value==80
 assert next(w for w in at.text_input if w.label=='料理名').value=='カルボナーラ'
-assert caption('実測値やAI推定値ではありません')
+assert caption('80 gは標準レシピで使う乾麺の目安')
 number('乾麺の参考重量（g）').set_value(100).run()
 number('食べた割合（%）').set_value(50).run()
 next(w for w in at.checkbox if w.label=='実際に使った材料と分量を確認しました').check().run()
@@ -154,21 +154,23 @@ def upload(color):
 
 def check_recipe(name, title=None):
     assert not at.exception and not at.error
-    assert field(at.selectbox, '標準レシピの料理').value == name
+    assert field(at.selectbox, '標準レシピ（任意）').value == name
     assert field(at.text_input, '料理名').value == (title or name)
     assert any(f'{name}の標準レシピ' in notice.value for notice in at.caption)
+    if title and title != name:
+        assert any('料理名を変えても' in notice.value for notice in at.caption)
     assert any('料理全体' in notice.value for notice in at.markdown)
 
 dish_vision_ui.suggest_dish_from_color = counted_suggestion
 at = AppTest.from_file('pasta_weight_app_v2/app.py', default_timeout=20).run()
 at.button(key='home_meal').click().run()
-assert field(at.selectbox, '標準レシピの料理').value is None
+assert field(at.selectbox, '標準レシピ（任意）').value is None
 assert not calls
 upload('#c83a34')
 check_recipe('トマトパスタ')
-assert any(notice.value == '写真からの料理候補：トマトパスタ' for notice in at.info)
+assert any(notice.value == '写真の色から見ると、トマトパスタに近そうです。' for notice in at.info)
 assert len(calls) == 1
-field(at.selectbox, '標準レシピの料理').set_value('カルボナーラ').run()
+field(at.selectbox, '標準レシピ（任意）').set_value('カルボナーラ').run()
 check_recipe('カルボナーラ')
 at.run()
 check_recipe('カルボナーラ')
@@ -176,17 +178,17 @@ assert len(calls) == 1
 field(at.text_input, '料理名').set_value('夕食のパスタ').run()
 assert len(calls) == 1
 upload('#477a32')
-assert any(notice.value == '写真からの料理候補：ジェノベーゼ' for notice in at.info)
+assert any(notice.value == '写真の色から見ると、ジェノベーゼに近そうです。' for notice in at.info)
 check_recipe('カルボナーラ', '夕食のパスタ')
 assert len(calls) == 2 and calls[0] != calls[1]
 upload('#a0a0a0')
 check_recipe('カルボナーラ', '夕食のパスタ')
 assert len(calls) == 3
-field(at.selectbox, '標準レシピの料理').select_index(0).run()
+field(at.selectbox, '標準レシピ（任意）').select_index(0).run()
 at.run()
-assert field(at.selectbox, '標準レシピの料理').value is None
+assert field(at.selectbox, '標準レシピ（任意）').value is None
 assert field(at.text_input, '料理名').value == '夕食のパスタ'
-assert not any('の標準レシピです' in notice.value for notice in at.caption)
+assert not any('の標準レシピ' in notice.value for notice in at.caption)
 '''
     env = dict(os.environ, PASTA_DATA_DIR=str(tmp_path/'data'))
     env.pop('PASTA_OPENCLIP_CHECKPOINT', None)
@@ -215,13 +217,11 @@ def field(elements, label):
 
 at = AppTest.from_file('pasta_weight_app_v2/app.py', default_timeout=20).run()
 at.button(key='home_meal').click().run()
-assert [heading.value for heading in at.subheader if heading.value.startswith('STEP ')] == [
-    'STEP 1 · 料理の写真', 'STEP 2 · 料理名を確認',
-    'STEP 3 · 材料と栄養を確認', 'STEP 4 · 食事日記に保存',
-]
+sections = ['料理の写真（任意）', '料理名とレシピ', '材料と栄養', '食べた日時']
+assert [heading.value for heading in at.subheader if heading.value in sections] == sections
 assert at.button(key='meal_save').disabled
 at.file_uploader[0].upload('first.png', photo('red'), 'image/png').run()
-field(at.selectbox, '標準レシピの料理').set_value('ジェノベーゼ').run()
+field(at.selectbox, '標準レシピ（任意）').set_value('ジェノベーゼ').run()
 field(at.number_input, '乾麺の参考重量（g）').set_value(95).run()
 field(at.checkbox, '実際に使った材料と分量を確認しました').check().run()
 field(at.text_input, '料理名').set_value('夕食のパスタ').run()
@@ -236,18 +236,18 @@ assert at.radio(key='diary_view').value == 'カレンダー'
 assert at.button(key='diary_add_selected_day')
 resume = next(button for button in at.button if button.key and button.key.startswith('resume_'))
 resume.click().run()
-assert field(at.selectbox, '標準レシピの料理').value == 'ジェノベーゼ'
+assert field(at.selectbox, '標準レシピ（任意）').value == 'ジェノベーゼ'
 assert field(at.text_input, '料理名').value == '夕食のパスタ'
 assert at.button(key='meal_remove_photo')
 at.file_uploader[0].upload('replacement.png', photo('firebrick'), 'image/png').run()
-field(at.selectbox, '標準レシピの料理').set_value('トマトパスタ').run()
+field(at.selectbox, '標準レシピ（任意）').set_value('トマトパスタ').run()
 assert at.button(key='meal_use_recipe')
 assert field(at.number_input, '乾麺の参考重量（g）').value == 95
 assert field(at.checkbox, '実際に使った材料と分量を確認しました').value
 assert field(at.text_input, '料理名').value == '夕食のパスタ'
 at.button(key='meal_save').click().run()
 assert not at.exception
-assert any('食事記録を保存しました' in notice.value for notice in at.success)
+assert any('日記に保存しました' in notice.value for notice in at.success)
 row, = entries()
 recipe = row['nutrition_snapshot']['calculation']['recipe_input']
 assert recipe['dish'] == 'ジェノベーゼ' and recipe['ingredients_confirmed']

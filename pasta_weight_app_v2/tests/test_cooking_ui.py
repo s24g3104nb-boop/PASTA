@@ -52,7 +52,7 @@ render_cooking_page(db)
     assert result['portion']['kcal'] == 300
     at.selectbox(key='cooking_section').set_value('保存した料理・レシピ').run(timeout=15)
     assert not at.exception
-    assert any('保存結果はCG／デモ製品' in item.value for item in at.warning)
+    assert any('デモ用の乾麺で計算' in item.value for item in at.warning)
     assert any('実測重量' in item.value and '100 g' in item.value for item in at.caption)
 
 
@@ -91,7 +91,7 @@ render_cooking_tab(db)
     at.checkbox[0].check()
     at.checkbox[1].check()
     at.button(key='cooking_save_1').click().run(timeout=15)
-    assert any('仮分量を確認' in item.value for item in at.error)
+    assert any('レシピの分量を確認' in item.value for item in at.error)
     at.checkbox[2].check()
     at.button(key='cooking_save_1').click().run(timeout=15)
     assert not at.exception

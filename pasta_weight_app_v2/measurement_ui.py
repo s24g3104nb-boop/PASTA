@@ -16,7 +16,7 @@ from ui_shell import approximate_weight_label
 
 
 def _submission_token(rgb, product, mode, weight, detected_count, estimator):
-    """Keep one receipt across reruns; a different analysis gets a new token."""
+    """同じ結果を再表示しても二重保存しないよう、入力が変わるまで同じ保存用トークンを使う。"""
     signature = hashlib.sha256(rgb.tobytes() + json.dumps(
         [product, mode, weight, detected_count, estimator],
         sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -50,39 +50,41 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
     token = _submission_token(rgb, product, mode, weight, detected_count, estimator)
     receipt = st.session_state.setdefault('measurement_saved_results', {}).get(token)
     draft = st.session_state.get('measurement_actual_drafts', {}).get(token, {})
-    st.subheader('あなたのパスタ')
+    st.subheader('測定結果')
     with st.container(key='weight_hero'):
-        label = '入力した本数からの重量' if estimator == 'manual_count' else '推定重量'
-        if estimator == AREA_ESTIMATOR:
-            st.metric('面積からの推定重量', approximate_weight_label(weight))
-            st.caption('写真に写った乾麺の面積からの概算です。精度は未検証です。'
-                       + ('換算範囲外の参考値です。' if extrapolated else ''))
-        else:
-            st.metric(label, f'{weight:.1f} g')
+        label = '本数から計算した重さ' if estimator == 'manual_count' else '乾麺の重さ（推定）'
+        value = approximate_weight_label(weight) if estimator == AREA_ESTIMATOR else f'{weight:.1f} g'
+        st.metric(label, value, help=f'補正前の推定は{correction.raw_g:.2f} gです。' if corrected else None)
         if corrected:
-            st.caption(f'補正込みの概算 · 写真の推定 {correction.raw_g:.2f} g ＋ 暫定補正 {WEIGHT_BIAS_CORRECTION_G:g} g')
+            st.caption(f'暫定補正として{WEIGHT_BIAS_CORRECTION_G:g} gを加えた値です。')
         elif admin and correction is not None:
-            st.caption(f'補正前 {correction.raw_g:.2f} g · 一般画面の補正 +{WEIGHT_BIAS_CORRECTION_G:g} g を適用した場合 {correction.corrected_g:.2f} g')
+            st.caption(f'補正前は{correction.raw_g:.2f} gです。一般画面では'
+                       f'{WEIGHT_BIAS_CORRECTION_G:g} gを加え、{correction.corrected_g:.2f} gと表示します。')
+        if using_demo:
+            st.caption('CG画像を使った測定例です。')
+        else:
+            st.caption('精度は未検証です。正確に量るには、はかりを使ってください。'
+                       + ('写真に写る麺の面積が、重さの換算に使った範囲を外れています。' if extrapolated else ''))
     estimated = weight
     if editable_estimate:
         saved_estimate = draft.get('estimated_weight')
-        estimated = st.number_input('栄養計算に使う概算重量（g）', min_value=0.,
+        estimated = st.number_input('栄養計算に使う重さ（g）', min_value=0.,
                                     value=weight if saved_estimate is None else saved_estimate,
                                     step=0.1, format='%.2f', key='estimated_weight', disabled=bool(receipt),
                                     on_change=_remember_weights, args=(token,))
     valid_estimate = not editable_estimate or (
         estimated is not None and math.isfinite(estimated) and estimated > 0)
-    has_actual = st.checkbox('実測重量も記録する（任意）',
+    has_actual = st.checkbox('はかりで測った重さも記録する',
                              value=draft.get('known', False), disabled=bool(receipt),
                              key='actual_known', on_change=_remember_weights, args=(token,))
     actual = None
     if has_actual:
-        actual = st.number_input('実測重量（g）', min_value=0.1,
+        actual = st.number_input('はかりで測った重さ（g）', min_value=0.1,
                                  value=draft.get('weight'), step=0.1,
                                  key='actual_weight', disabled=bool(receipt),
                                  on_change=_remember_weights, args=(token,))
         if actual is not None:
-            st.write(f'実測 {actual:.1f} g · 写真の推定との差 {abs(weight - actual):.1f} g')
+            st.caption(f'推定値との差は{abs(weight - actual):.1f} gです。')
     nutrition_weight = actual if actual is not None else estimated if valid_estimate else None
     nutrit = nutrition_for_weight(nutrition_weight, product['kcal_100'], product['protein_100'],
                                   product['fat_100'], product['carb_100']) if (
@@ -95,23 +97,22 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
             c2.metric('脂質', f'{nutrit["fat_g"]:.1f} g')
             c3.metric('炭水化物', f'{nutrit["carb_g"]:.1f} g')
     elif valid_estimate:
-        st.info('重量は保存できます。この乾麺の栄養は未計算です。')
+        st.info('この製品には栄養情報がありません。重さだけ保存できます。')
     if not valid_estimate:
-        st.caption('0より大きい概算重量を入力してください。')
-    st.caption(f'使用製品：{product["name"]}')
+        st.caption('栄養計算に使う重さは0 gより大きい値を入力してください。')
     if nutrit is not None:
-        source_label = '実測重量' if actual is not None else '入力した概算重量' if estimated != weight else '推定重量'
-        st.caption(f'{source_label}から計算した乾麺分です。')
-        if standard_nutrition_used(product):
-            st.caption(STANDARD_NUTRITION_NOTE)
+        source = '実測' if actual is not None else '入力値' if estimated != weight else '推定'
+        grams = f'{nutrition_weight:.2f}'.rstrip('0').rstrip('.')
+        st.caption(f'乾麺{grams} g（{source}）で計算しました。')
+    if nutrit is not None and standard_nutrition_used(product):
+        st.caption(STANDARD_NUTRITION_NOTE)
+    else:
+        st.caption(f'使用製品：{product["name"]}')
     if st.session_state.get('_app_admin') and st.session_state.get('dev_tools_enabled'):
         with st.expander('推定方式と計算の詳細'):
             st.caption(f'使用方式: {estimator}')
             st.caption(explanation)
-    if estimator != AREA_ESTIMATOR:
-        st.caption('推定の信頼性: CGテスト用' if using_demo else
-                   '推定の信頼性: 実物での精度保証・予測区間は未検証です。重なり・斜め撮影・反射・製品差で誤差が出ます。')
-    if st.button('履歴に保存', type='primary', width='stretch',
+    if st.button('測定結果を保存する', type='primary', width='stretch',
                  key='measurement_save', disabled=bool(receipt) or not valid_estimate or (has_actual and actual is None)):
         try:
             if editable_estimate:
@@ -126,26 +127,22 @@ def render_weight_result(*, weight, product, rgb, mode, using_demo, detected_cou
             st.session_state['measurement_saved_results'][token] = {'id': saved_id}
             request = st.session_state.get('result_request')
             if request and request['product']['id'] == product['id']:
-                # Returning to a saved result must show the calibration printed on that receipt.
+                # 保存後に製品の設定が変わっても、結果画面には保存時の校正値を使う。
                 request['saved_product'] = dict(product)
             _remember_weights(token)
             st.rerun()
         except (OSError, ValueError, sqlite3.Error):
-            st.error('保存できませんでした。写真と入力内容は保持しています。保存先の空き容量や接続を確認して、もう一度保存してください。')
+            st.error('保存できませんでした。入力内容は残っています。少し待って、もう一度保存してください。')
     if receipt:
         from diary_ui import start_diary
-        st.success('測定履歴に保存しました。「記録」から確認できます。')
-        st.button('この乾麺で料理を記録する', type='primary', width='stretch',
+        st.success('乾麺の測定履歴に保存しました。')
+        st.button('この乾麺で食事を記録する', type='primary', width='stretch',
                   on_click=start_diary, kwargs={'measurement_id': receipt['id']},
                   key='measurement_to_diary')
-        st.caption('製品・推定重量・実測重量を引き継いで、完成料理の写真を記録できます。')
     if 'capture_source' in st.session_state:
         from ui_shell import start_capture
-        st.button('もう一度撮影', on_click=start_capture, args=('スマホで撮影' if using_demo else st.session_state.get('capture_resume_source', '写真をアップロード'),),
+        st.button('別の写真で測る', on_click=start_capture, args=('スマホで撮影' if using_demo else st.session_state.get('capture_resume_source', '写真をアップロード'),),
                   key='result_retake', width='stretch')
-    if estimator != AREA_ESTIMATOR:
-        st.warning('表示値は試験的な推定値です。実際の食事管理に使う場合は'
-                   '電子はかりで確認してください。')
 
 
 def render_regression_measurement(active, *, rgb, product, mode, using_demo, db_path=DEFAULT_DB, show_image=True):

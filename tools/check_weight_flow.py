@@ -139,11 +139,11 @@ def show_diagnostics(page):
 
 
 def fill_product(page, name, grams, *, new=False):
-    choose(page, 'product_edit_mode', '＋ 新しい製品を登録' if new else name)
+    choose(page, 'product_edit_mode', '新しい製品を登録' if new else name)
     editor = page.get_by_test_id('stForm')
     product_name = editor.get_by_role('textbox', name='製品名', exact=True)
     expect(product_name).to_have_value('' if new else name)
-    group_weight = page.get_by_text('まとめて量った乾麺の本数と重さを登録する（任意）', exact=True)
+    group_weight = page.get_by_text('数本まとめて量り、1本あたりの重さを計算する', exact=True)
     if group_weight.count():
         group_weight.click()
         weight = editor.get_by_role('spinbutton', name='まとめて量った重さ（g）', exact=True)

@@ -1,4 +1,4 @@
-"""Local comparison of visible-area estimates for the authenticated admin app."""
+"""乾麺の見えている面積を使った重量推定の比較画面。"""
 
 import streamlit as st
 
@@ -19,8 +19,8 @@ def render_area_proportion():
     if not st.session_state.get('_app_admin'):
         return
     st.subheader('20g基準の面積換算')
-    st.caption('同じ20gの乾麺を置き直した写真3枚を基準に、可視面積から概算します。'
-               '実寸と隠れた麺の量は測れません。研究用の推定は食事記録に保存されません。')
+    st.caption('乾麺を20 g量り、同じ麺を置き直して写真を3枚撮ります。その3枚と測りたい写真で、麺の見える面積を比べます。'
+               '実寸や重なって隠れた分は測れません。結果は食事記録に保存されません。')
     with st.form('area_proportion_research'):
         references = st.file_uploader('20gの基準写真（同じ試料の配置違い3枚）',
                                       type=['jpg', 'jpeg', 'png'], accept_multiple_files=True)
@@ -45,9 +45,9 @@ def render_area_proportion():
     except (OSError, ValueError) as exc:
         st.error(f'写真を解析できませんでした。{exc}')
         return
-    st.caption('120gなら基準面積の6倍という仮説です。100gを超える推定は外挿・未検証です。')
+    st.caption('麺の見える面積が6倍なら重さも6倍（120 g）と仮定します。100 gを超える範囲の精度は未検証です。')
     if evidence.legacy_weight_g is None:
-        st.write(f'現行方式は見送り。{evidence.legacy_reason}')
+        st.write(f'現行方式では重量を推定できませんでした。{evidence.legacy_reason}')
     else:
         st.write(f'現行方式の概算 {evidence.legacy_weight_g:.1f} g')
     for method in FEATURES:
@@ -70,7 +70,7 @@ def render_area_proportion():
 
 
 def _show_scale(evidence, scale, reference, previous_model):
-    st.subheader('元画像と複数解像度の麺幅')
+    st.subheader('解像度ごとの麺の幅')
     st.caption(f'解析時の長辺 {scale.long_side_px}px（上限{MAX_SIDE}px）、'
                f'照合時の長辺 {scale.check_long_side_px}px。幅は長辺960px相当で表示します。')
     outcomes = width_outcomes(evidence, scale, reference)
@@ -90,7 +90,7 @@ def _show_scale(evidence, scale, reference, previous_model):
             st.write(f"約 {result['estimated_g']:.1f} g。{result['status']}")
     density = visible_density(evidence, scale)
     if density is not None:
-        st.caption(f'幅広くつながる前景の割合 {density:.0%}。見えている領域から算出しています。')
+        st.caption(f'麺として抽出した領域のうち、幅広くつながった部分の割合は {density:.0%} です。')
     choice = choose_estimator(evidence, scale, outcomes, previous_model)
     if choice['estimated_g'] is not None:
         name = _SELECTION_LABELS[choice['method']]

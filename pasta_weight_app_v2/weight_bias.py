@@ -1,7 +1,8 @@
-"""Post-processing for the provisional dry-photo offset; estimators stay unmodified."""
+"""一般画面の写真推定値に加える暫定値。検証用に補正前後の重さを両方残す。"""
 from dataclasses import dataclass
 import math
 
+# 実測より約20 g軽く出たという利用者の報告に基づく暫定値。独立した試料での検証は今後行う。
 WEIGHT_BIAS_CORRECTION_G = 20.0
 
 

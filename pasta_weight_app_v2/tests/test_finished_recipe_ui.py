@@ -29,10 +29,10 @@ if st.radio('画面', ['料理', 'ホーム'], key='page') == '料理':
     def nutrition_text(label):
         return next(item.value for item in app.markdown if f'**{label}**' in item.value)
 
-    assert not app.exception and caption_contains('初期値の80 gは標準レシピの目安')
+    assert not app.exception and caption_contains('80 gは標準レシピで使う乾麺の目安')
     dry = 'finished_meal_1_dry'
     assert app.selectbox(key=dry).options == [
-        '標準レシピの参考重量を入力', '実測 92 g · #1', '推定 65 g · #2',
+        '参考重量を入力する', '実測 92 g · #1', '推定 65 g · #2',
     ]
     app.number_input(key='finished_meal_1_reference').set_value(100).run()
     app.number_input(key='finished_meal_1_portion').set_value(50).run()
@@ -41,7 +41,7 @@ if st.radio('画面', ['料理', 'ホーム'], key='page') == '料理':
 
     app.button(key='finished_meal_1_ingredients_edit_0').click().run()
     next(field for field in app.number_input if field.label == '使った量（g）').set_value(40)
-    next(button for button in app.button if button.label == 'この食材を保存').click().run()
+    next(button for button in app.button if button.label == '変更を反映する').click().run()
     assert '624.0 kcal' in nutrition_text('料理全体')
     assert '312.0 kcal' in nutrition_text('食べた分')
     assert caption_contains('たんぱく質') and caption_contains('脂質') and caption_contains('炭水化物')

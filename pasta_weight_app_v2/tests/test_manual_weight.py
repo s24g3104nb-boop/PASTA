@@ -62,11 +62,11 @@ at=AppTest.from_file('pasta_weight_app_v2/app.py',default_timeout=20).run()
 save_product('本番テスト製品',0,350,12,2,70)
 at.button(key='home_manual_weight').click().run()
 at.selectbox(key='manual_only_product').set_value(2).run()
-next(x for x in at.number_input if x.label=='はかりで測った実測重量（g）').set_value(100.).run()
+next(x for x in at.number_input if x.label=='はかりで測った乾麺の重さ（g）').set_value(100.).run()
 with sqlite3.connect(DEFAULT_DB) as c:c.execute("CREATE TRIGGER reject_manual BEFORE INSERT ON measurements BEGIN SELECT RAISE(ABORT,'test'); END")
 at.button(key='manual_weight_save').click().run()
 assert at.error and not list_measurements()
-assert next(x for x in at.number_input if x.label=='はかりで測った実測重量（g）').value==100.
+assert next(x for x in at.number_input if x.label=='はかりで測った乾麺の重さ（g）').value==100.
 with sqlite3.connect(DEFAULT_DB) as c:c.execute('DROP TRIGGER reject_manual')
 at.button(key='manual_weight_save').click().run()
 assert not at.exception,at.exception

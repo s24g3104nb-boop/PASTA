@@ -130,7 +130,7 @@ def inventory(root, legacy_root, manifest_path):
     root, legacy_root = Path(root).resolve(),Path(legacy_root).resolve()
     rows=read_manifest(manifest_path)
     old_receipts=legacy_root/'dataset/previews/receipts.json'
-    receipts=json.loads(old_receipts.read_text()) if old_receipts.exists() else {}
+    receipts=json.loads(old_receipts.read_text(encoding='utf-8')) if old_receipts.exists() else {}
     photos=[]; seen_bytes={}; seen_pixels={}; near=[]; previous=[]
     for row in rows:
         name=row['canonical_filename']; ident=row['image_id']
@@ -251,7 +251,7 @@ def apply_revision(root, legacy_root, manifest_path, expected_plan_sha256, db_pa
     metadata_dir=legacy_root/'dataset/metadata'
     shutil.copytree(metadata_dir,backup/'metadata')
     shutil.copyfile(manifest_path,backup/'supplied_manifest.csv')
-    (backup/'dry_run.json').write_text(json.dumps(plan,ensure_ascii=False,indent=2))
+    (backup/'dry_run.json').write_text(json.dumps(plan,ensure_ascii=False,indent=2), encoding='utf-8')
     # ファイルは追加だけ。DB失敗時も未採用の受領物として保持される。
     old_manifest=_manifest(legacy_root)
     names={canonical_id(r['filename']) for r in old_manifest}
@@ -323,7 +323,7 @@ def apply_revision(root, legacy_root, manifest_path, expected_plan_sha256, db_pa
             writer=csv.DictWriter(f,fieldnames=columns);writer.writeheader();writer.writerows(old_manifest)
         temporary.replace(metadata_dir/'labels_NEED_CONFIRMATION.csv')
         sha=metadata_dir/'originals_SHA256.txt'
-        sha.write_text(''.join(r['original_sha256']+'  '+r['filename']+'\n' for r in old_manifest))
+        sha.write_text(''.join(r['original_sha256']+'  '+r['filename']+'\n' for r in old_manifest), encoding='utf-8')
     return dict(changed=sum(c['changed'] for c in plan['changes']),backup=str(backup),plan_sha256=plan['plan_sha256'])
 
 
@@ -335,5 +335,5 @@ if __name__=='__main__':
     result=apply_revision(args.root,args.legacy_root,manifest,args.apply_plan,args.db) if args.apply_plan else revision_plan(args.root,args.legacy_root,manifest,args.db)
     reports=Path(args.root)/'reports';reports.mkdir(exist_ok=True)
     dest=reports/('revision_applied.json' if args.apply_plan else 'revision_dry_run.json')
-    dest.write_text(json.dumps(result,ensure_ascii=False,indent=2))
+    dest.write_text(json.dumps(result,ensure_ascii=False,indent=2), encoding='utf-8')
     print(json.dumps(dict(report=str(dest),plan_sha256=result.get('plan_sha256'),changed=result.get('changed'),inventory={k:v for k,v in result.get('inventory',{}).items() if k!='photos'}),ensure_ascii=False))

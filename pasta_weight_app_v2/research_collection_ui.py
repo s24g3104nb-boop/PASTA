@@ -1,4 +1,4 @@
-"""Developer-only collection of measured photographs; never trains a model."""
+"""管理者が乾麺の実測重量と撮影条件を記録する画面。"""
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
@@ -116,7 +116,7 @@ def _photo_diagnostic(draft):
     cache = draft.get('quality_cache')
     if cache and cache['signature'] == signature:
         return cache['result']
-    # No history of full-size arrays: the overlay is bounded to 1600px.
+    # 大きな画像配列をセッション内にためないよう、前回の診断画像は破棄する。
     draft.pop('quality_cache', None)
     result = inspect_photo(data, reference=options[0], printed=options[1], coplanar=options[2])
     draft['quality_cache'] = {'signature': signature, 'result': result}
@@ -140,9 +140,9 @@ def _metadata(draft, samples):
 
 def _render_saved(draft, store):
     row = draft['saved']
-    st.success('登録済みの写真です。重複登録は行いませんでした。' if row.get('status') == 'duplicate'
-               else '写真と実測ラベルを保存しました。')
-    st.info('学習・評価への利用は未承認です。独立性とマスクを別途確認してから利用します。')
+    st.success('この写真はすでに登録されています。' if row.get('status') == 'duplicate'
+               else '写真と実測重量を保存しました。')
+    st.info('学習や評価に使う前に、元の試料との関係と画像のマスクを確認してください。')
     st.caption('登録ID：' + str(row['id']))
     quality = row.get('quality')
     if quality:
@@ -151,7 +151,7 @@ def _render_saved(draft, store):
     with st.expander('原本・プレビューの照合情報'):
         st.write('原本 SHA-256：' + row['original_sha256'])
         st.write('プレビュー SHA-256：' + row['preview_sha256'])
-        st.caption('プレビューは向き・サイズ・位置情報などの付加情報を整理した別ファイルです。')
+        st.caption('プレビューは向きとサイズを調整し、位置情報などを除いた画像です。')
     st.button('同じ試料の別の写真を登録', key='collection_next_photo', on_click=_start_next,
               args=(True,), type='primary')
     st.button('別の秤量試料を登録', key='collection_next_sample', on_click=_start_next)
@@ -159,9 +159,9 @@ def _render_saved(draft, store):
 
 def render_research_collection():
     st.subheader('独立試料・撮影データ登録')
-    st.write('写真とはかりで測った重量を保存します。画像からの重量推定や自動学習は行いません。')
-    st.caption('同じ麺の別写真・取り分け・積み増しは関連付けて管理します。'
-               '登録だけで独立した評価データにはなりません。')
+    st.write('はかりで測った乾麺の重さと、そのときの写真を登録します。')
+    st.caption('同じ麺を撮り直したときは登録済みの試料を選んでください。麺を足したり取り分けたりしたときは、'
+               '新しい試料を登録し、元の試料IDを指定します。')
     try:
         store = CollectionStore()
         listed_samples = store.list_samples()
@@ -205,7 +205,7 @@ def render_research_collection():
             existing = samples[draft['sample_choice']]
             st.info(f"同じ試料：実測 {existing['measured_weight_g']:g} g / {existing['product_name']}")
             st.caption('麺を足した・減らした場合は、新しい秤量試料として元の試料に関連付けてください。')
-        _field(st.radio, '写真の入力', draft, 'input_source', options=['写真を選択', 'カメラで撮影'], horizontal=True)
+        _field(st.radio, '写真の取り込み方', draft, 'input_source', options=['写真を選択', 'カメラで撮影'], horizontal=True)
         upload_key = 'collection_upload_' + draft['token'] + '_' + str(draft['upload_generation'])
         if draft['input_source'] == '写真を選択':
             st.file_uploader('乾麺の写真（JPEG・PNG）', type=['jpg', 'jpeg', 'png'], key=upload_key,
@@ -219,21 +219,21 @@ def render_research_collection():
                 st.image(_preview(draft['photo_bytes']), caption='保存予定の写真', width='stretch')
                 photo_valid = True
             except (OSError, ValueError, UnidentifiedImageError, Image.DecompressionBombError):
-                st.error('写真を開けません。20MB・4,000万画素以下のJPEGまたはPNGを選び直してください。')
+                st.error('写真を開けませんでした。20 MB以下、4,000万画素以下のJPEGかPNGを選び直してください。')
             st.button('写真を選び直す', key='collection_clear_photo', on_click=_clear_photo)
         with st.expander('撮影日時・条件を確認', expanded=True):
             _field(st.date_input, '撮影日（日本時間）', draft, 'captured_date')
             _field(st.time_input, '撮影時刻（日本時間）', draft, 'captured_time')
             _field(st.text_input, '撮影セッションID', draft, 'capture_session_id', max_chars=100)
-            st.caption('同じ撮影会ではセッションIDをそろえてください。日時の初期値は現在日時です。')
+            st.caption('同じ撮影会の写真には同じIDを使います。撮影日時には現在の日本時間が入っています。')
             _field(st.selectbox, '撮影角度', draft, 'angle', options=list(ANGLES), format_func=ANGLES.get)
             _field(st.selectbox, '写真内のスケール基準・撮影条件', draft, 'scale_reference',
                    options=list(REFERENCES), format_func=REFERENCES.get)
             if draft['scale_reference'] != 'none':
                 _field(st.checkbox, '基準の実寸・条件を実際に確認した', draft, 'scale_verified')
                 if draft['scale_reference'] == 'a4_markers':
-                    st.caption('A4を100%で印刷し、確認線が100mmあることを定規で測ってください。'
-                               'チェックだけでマーカー検出や寸法精度が保証されるわけではありません。')
+                    st.caption('シートをA4に倍率100%で印刷し、確認線が100 mmあるか定規で測ってください。'
+                               'マーカーの検出結果は下に表示されます。')
                     _field(st.checkbox, '紙は平らで、乾麺と基準を同じ撮影面に置いた', draft, 'coplanar')
         if photo_valid:
             try:
@@ -252,18 +252,18 @@ def render_research_collection():
                     'reference_unavailable':'寸法基準を利用できません。4個のマーカーと印刷寸法を確認してください。',
                     'insufficient_foreground':'麺の領域を十分に確認できません。'}
                 for flag in quality['flags']:st.caption(messages.get(flag,'画質を目視で確認してください：'+flag))
-                st.caption('パスタ全体が写っているかは自動で保証できません。隠れた麺・切れた端を原本で確認してください。')
+                st.caption('元の写真を見て、麺が重なって隠れたり、端が切れたりしていないか確認してください。')
                 if draft['scale_reference']=='a4_markers':
                     st.image(overlay,caption='マーカーの検出結果',width='stretch')
                     st.write('検出数：',quality['reference']['detected_marker_count'])
                     st.write('寸法基準：' + ('研究用の紙面基準として利用可能（申告条件付き）' if quality['reference']['usable_for_metric_scale'] else '利用不可・確認が必要'))
-                st.caption('確認が必要な写真も未承認資料として保存できます。学習には自動使用しません。')
+                st.caption('確認が必要な写真も保存できます。登録時点ではすべて学習利用の承認待ちです。')
         if photo_valid:
-            st.caption('保存前の確認：実測重量と製品名は、はかりの表示・パッケージと照合してください。')
-        if st.button('写真と実測ラベルを保存', key='collection_save', type='primary', disabled=not photo_valid):
+            st.caption('保存する前に、重さははかりの表示と、製品名は袋の表示と見比べてください。')
+        if st.button('写真と実測重量を保存', key='collection_save', type='primary', disabled=not photo_valid):
             try:
                 metadata = _metadata(draft, samples)
-                with st.spinner('写真と実測ラベルを保存しています…'):
+                with st.spinner('写真と実測重量を保存しています…'):
                     row = store.register(draft['photo_bytes'], metadata, submission_token=draft['token'])
                 draft.update({key: metadata[key] for key in ('sample_id', 'product_name', 'measured_weight_g',
                     'relation', 'parent_sample_ids', 'lineage_note', 'lineage_confirmed_by')})
@@ -277,7 +277,7 @@ def render_research_collection():
     try:
         recent = store.list_records(limit=10)
         with st.expander('最近登録した写真'):
-            st.caption(f'直近 {len(recent)} 件・すべて学習利用未承認')
+            st.caption(f'直近 {len(recent)} 件（学習利用は未承認）')
             for row in recent:
                 meta = row['metadata']
                 st.write(f"{meta['measured_weight_g']:g} g · {meta['product_name']} · {meta['sample_id']}")
@@ -285,4 +285,4 @@ def render_research_collection():
                 st.image(store.read_preview(row['id']), width=180)
     except (OSError, sqlite3.Error, ValueError):
         LOGGER.exception('Cannot read recent research records')
-        st.warning('最近の登録一覧を開けませんでした。保存済みデータは削除していません。')
+        st.warning('登録一覧を読み込めませんでした。画面を開き直してください。')

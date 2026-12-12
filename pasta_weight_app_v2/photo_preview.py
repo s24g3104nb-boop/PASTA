@@ -1,11 +1,11 @@
-"""Optional display transformations of a copy/view; inference and storage keep their input."""
+"""回転と切り抜きは表示用。測定や履歴には元の画像を渡す。"""
 import numpy as np
 import streamlit as st
 
 
 def render_preview_tools(rgb, key):
     with st.expander('写真の拡大・回転・トリミング'):
-        st.caption('表示だけを調整します。解析と保存には元の範囲の写真を使います。')
+        st.caption('回転や切り抜きはプレビューにだけ反映されます。')
         angle = st.selectbox('右に回転', [0, 90, 180, 270], format_func=lambda value: f'{value}°',
                              key=f'{key}_rotation')
         if st.checkbox('表示範囲を調整する', key=f'{key}_crop'):
@@ -26,6 +26,6 @@ def adjusted_preview(rgb, angle, bounds):
                         x:max(x + 1, right * width // 100)], -(angle // 90))
 
 
-@st.dialog('写真プレビュー', width='large')
+@st.dialog('写真を拡大表示', width='large')
 def _show_enlarged(preview):
     st.image(preview, width='stretch')

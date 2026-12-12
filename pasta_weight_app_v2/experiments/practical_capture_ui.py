@@ -1,4 +1,4 @@
-"""Authenticated, local one-photo trial for the public-style capture flow."""
+"""乾麺の写真1枚で推定方式を試す管理者画面。"""
 
 import hashlib
 
@@ -12,9 +12,9 @@ def render_practical_capture():
     if not st.session_state.get('_app_admin'):
         return
     st.subheader('概算重量の撮影試験')
-    st.caption('管理者用の研究機能です。推定は検証中で、結果は食事記録に保存されません。')
+    st.caption('試験結果はこの画面だけに表示します。推定精度は検証中です。')
     with st.expander('試験の参照係数', expanded='practical_width_profile' not in st.session_state):
-        st.caption('「20g基準の面積換算」で作成した参照係数JSONを一度読み込みます。')
+        st.caption('「20g基準の面積換算」で保存したJSONファイルを選んでください。')
         reference = st.file_uploader('参照係数JSON', type=['json'], key='practical_width_file')
         if reference is not None:
             try:
@@ -30,7 +30,7 @@ def render_practical_capture():
         st.info('参照係数を読み込むと、写真1枚で試せます。')
         return
 
-    st.caption('乾麺を平らに広げ、真上から撮り、麺の両端を画面に入れてください。')
+    st.caption('乾麺を平らに広げます。両端が入るよう、真上から撮ってください。')
     source = st.radio('写真の取り込み方', ['写真を選ぶ', 'カメラで撮影する'], horizontal=True,
                       key='practical_photo_source')
     if source == 'カメラで撮影する':
@@ -63,11 +63,11 @@ def render_practical_capture():
 
     with st.expander('判定の詳細'):
         if result.current_g is None:
-            st.write(f'現行方式の見送り。{result.current_reason}')
+            st.write(f'現行方式では重量を推定できませんでした。{result.current_reason}')
         else:
-            st.write(f'現行方式で表示した重量は約{result.current_g:.0f}gです。')
+            st.write(f'現行方式の推定値は約 {result.current_g:.0f} g です。')
         if result.signals.wide_fraction is not None:
             st.write(f'広く連結した前景の割合 {result.signals.wide_fraction:.0%}')
         if result.signals.mixed_direction_fraction is not None:
             st.write(f'方向が混じる色境界の割合 {result.signals.mixed_direction_fraction:.0%}')
-        st.caption('画像に見える特徴です。密集した麺の層数や隠れた重量は確認できません。')
+        st.caption('写真で見える範囲を調べています。重なった麺の層数や、隠れた分の重さは分かりません。')

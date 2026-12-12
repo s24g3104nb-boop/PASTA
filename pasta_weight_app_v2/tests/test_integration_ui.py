@@ -71,7 +71,7 @@ at.button(key='decode_manual').click().run()
 assert not at.exception,at.exception
 assert at.button(key='manual_weight_save')
 assert all(b.key != 'manual_register_product' for b in at.button)
-assert not any(m.label=='推定重量' for m in at.metric)
+assert not any(m.label=='乾麺の重さ（推定）' for m in at.metric)
 ''', tmp_path)
 
 
@@ -104,14 +104,14 @@ assert request['_detection_result'].count==6
 geometry=request['_geometry']
 assert geometry['mask_area_px']>0 and geometry['quantile_length_px']>0 and geometry['width_over_length']>0
 assert request['product']['id'] is None
-assert any('面積から重量を推定できませんでした' in w.value for w in at.warning)
-assert not at.error and not any(m.label=='推定重量' for m in at.metric)
+assert any('写真から重さを推定できませんでした' in w.value for w in at.warning)
+assert not at.error and not any(m.label=='乾麺の重さ（推定）' for m in at.metric)
 assert not any('製品を登録' in b.label or b.key=='analyze_photo' for b in at.button)
 
 def must_not_repeat(*args, **kwargs):
     raise AssertionError('画像を再解析しました')
 capture_ui.detect_spread=must_not_repeat
-next(w for w in at.number_input if w.label=='はかりで測った実測重量（g）').set_value(100.).run()
+next(w for w in at.number_input if w.label=='はかりで測った乾麺の重さ（g）').set_value(100.).run()
 assert any(m.value=='371.0 kcal' for m in at.metric)
 assert any('一般的な乾麺の概算' in c.value for c in at.caption)
 at.button(key='manual_weight_save').click().run()
@@ -158,10 +158,10 @@ capture_ui.list_products=read_products
 at.run()
 assert not at.exception and not at.error
 assert at.session_state['result_request']['_geometry']['mask_area_px']==0
-assert any('面積から重量を推定できませんでした' in w.value for w in at.warning)
+assert any('写真から重さを推定できませんでした' in w.value for w in at.warning)
 assert any('登録済みの製品を読み込めませんでした' in w.value for w in at.warning)
 assert not any('汎用重量推定モデル' in i.value for i in at.info)
-assert not any(m.label=='推定重量' for m in at.metric)
+assert not any(m.label=='乾麺の重さ（推定）' for m in at.metric)
 assert at.button(key='manual_weight_save') and at.button(key='recovery_retake')
 ''', tmp_path)
 
@@ -203,12 +203,12 @@ assert not at.exception and not at.error and not at.warning
 assert at.selectbox(key='which_product').value == product['id']
 area = at.session_state['result_request']['_area_estimate']
 assert area.weight_g > 0 and area.extrapolated
-assert any(metric.label == '面積からの推定重量' for metric in at.metric)
-diagnostic = next(expander for expander in at.expander if expander.label == '乾麺の抽出結果を見る')
+assert any(metric.label == '乾麺の重さ（推定）' for metric in at.metric)
+diagnostic = next(expander for expander in at.expander if expander.label == '写真のどこを読み取ったか見る')
 assert diagnostic.get('image') or diagnostic.get('imgs')
 assert any(all(color in caption.value for color in ('緑', 'オレンジ', '赤'))
            for caption in diagnostic.caption)
-assert any('麺の候補が密集しています' in caption.value for caption in diagnostic.caption)
+assert any('麺が密集して見えます' in caption.value for caption in diagnostic.caption)
 assert not diagnostic.dataframe
 assert any('麺が画像の端で切れている可能性' in caption.value
            for caption in diagnostic.caption) == touches_border
@@ -236,7 +236,7 @@ at.run()
 assert not at.exception,at.exception
 assert at.button(key='home_camera')
 assert at.button(key='recent_synthetic-test')
-assert any('写真なしの記録' in m.value for m in at.markdown)
+assert any('写真を表示できません' in m.value for m in at.caption)
 ''', tmp_path)
 
 
@@ -271,7 +271,7 @@ at.run()
 assert not at.exception and not at.error
 area = at.session_state['result_request']['_area_estimate']
 assert area.weight_g is not None
-assert any(m.label == '面積からの推定重量' and m.value == f'約{area.weight_g + 20:.0f} g' for m in at.metric)
+assert any(m.label == '乾麺の重さ（推定）' and m.value == f'約{area.weight_g + 20:.0f} g' for m in at.metric)
 assert any('精度は未検証' in c.value for c in at.caption)
 assert not any('製品を登録' in b.label or b.key == 'analyze_photo' for b in at.button)
 assert any(m.label == '乾麺分のカロリー' and m.value == f'{(area.weight_g + 20) * 3.71:.1f} kcal'
@@ -301,10 +301,11 @@ assert snapshot['weight_source'] == 'actual' and snapshot['dry_weight_g'] == 40.
 assert snapshot['nutrition']['kcal'] == 148.4
 
 at.button(key='measurement_to_diary').click().run()
-assert any('乾麺の概算重量 約' in m.value for m in at.markdown)
+assert any('記録した乾麺の重さ 約' in m.value for m in at.markdown)
 at.button(key='meal_open_cooking').click().run()
 assert at.selectbox(key='record_kind').value == '料理・栄養'
-assert any('実測 40 g' in m.value for m in at.markdown)
+selected = at.selectbox(key='cooking_measurement')
+assert selected.value == row['id'] and '実測 40 g' in selected.options[selected.index]
 servings = f"cooking_servings_{row['id']}_None"
 fraction = f"cooking_fraction_{row['id']}"
 assert at.number_input(key=servings).value == 1
@@ -317,7 +318,7 @@ assert at.number_input(key=servings).value == 3
 assert at.number_input(key=fraction).value == 0.4
 assert not at.exception
 at.button(key='back_to_meal_draft').click().run()
-assert any('乾麺の概算重量 約' in m.value for m in at.markdown)
+assert any('記録した乾麺の重さ 約' in m.value for m in at.markdown)
 next(w for w in at.text_input if w.label == '料理名').set_value('面積推定の動作確認').run()
 at.button(key='meal_save').click().run()
 meal, = entries()
@@ -349,5 +350,5 @@ assert not at.warning
 at.button(key='cooking_capture').click().run()
 assert at.radio(key='main_nav').value == 'ホーム'
 assert at.get('file_uploader')
-assert any('真上から撮影してください' in element.proto.body for element in at.get('html'))
+assert any('パスタは真上から撮る' in element.proto.body for element in at.get('html'))
 ''', tmp_path)

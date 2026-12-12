@@ -29,52 +29,58 @@ def measurement_card(row, db_path=DEFAULT_DB, *, compact=False):
             if row['estimator'] == AREA_ESTIMATOR:
                 if row['actual_g'] is not None:
                     st.markdown(f"### 実測 {row['actual_g']:g} g · {calories}")
-                    st.caption(f'面積からの推定重量 約{photo_estimate:.1f} g（概算）')
+                    st.caption(f'写真を読み込んだときの推定は約{photo_estimate:.1f} gです。')
                     if weight != photo_estimate:
                         st.caption(f'修正した概算 約{weight:.1f} g')
                 else:
                     st.markdown(f"### {approximate_weight_label(weight)} · {calories}")
                     if weight == photo_estimate:
-                        st.caption('写真の面積から推定した概算です。')
+                        st.caption('写真から見積もった重さです。')
                     else:
-                        st.caption(f'修正した概算です。写真の推定は約{photo_estimate:.1f} gです。')
+                        st.caption(f'記録時に重さを修正しました。編集前の推定は約{photo_estimate:.1f} gです。')
             else:
                 st.markdown(f"### {weight:.1f} g · {calories}")
-            if row['estimator']=='manual_weight':st.caption('実測重量（推定なし）')
+            if row['estimator']=='manual_weight':st.caption('はかりで測った重さです。')
             tags=[]
-            if row['actual_g'] is not None and row['estimator'] != AREA_ESTIMATOR:
-                tags.append(f"実測値登録済み {row['actual_g']:.1f} g")
+            if row['actual_g'] is not None and row['estimator'] not in (AREA_ESTIMATOR, 'manual_weight'):
+                tags.append(f"はかりでの実測 {row['actual_g']:.1f} g")
             if row['estimator']=='manual_count':tags.append('本数を手動修正')
-            if row['source_kind']!='real':tags.append('CG・デモ / 来歴未確認')
-            if tags or row['actual_g'] is None:
-                st.caption(' / '.join(tags) if tags else '推定値 · 実測未登録')
+            if row['source_kind'] == 'synthetic': tags.append('CGのサンプル')
+            elif row['source_kind'] != 'real': tags.append('写真の出典は未確認')
+            if row['actual_g'] is None and row['estimator'] != AREA_ESTIMATOR:
+                tags.append('推定値')
+            if tags:
+                st.caption(' / '.join(tags))
         if compact:return
-        with st.expander('詳細・重量の修正'):
+        with st.expander('測定の詳細と実測の記録'):
             if path.is_file():st.image(str(path),caption='保存した写真',width='stretch')
             if st.session_state.get('_app_admin'):
                 st.write(f"撮影状態：{row['mode']} / 使用方式：{row['estimator']}")
             if row['estimator'] == 'a4_area_calibrated':
                 st.caption('A4を用いた面積換算（検証中）')
-            st.caption('元の推定重量・推定栄養値を保持し、はかりの実測値を追記します。料理計算では実測値を優先します。')
+            if row['estimator'] == 'manual_weight':
+                st.caption('重さを変更すると、この記録の栄養も再計算します。')
+            else:
+                st.caption('はかりで測った重さを追加できます。写真の推定値と保存時の栄養は残り、次の料理計算には実測値を使います。')
             if row['actual_g'] is not None and photo_estimate is not None:
-                st.write(f"元の推定と実測の差 {abs(photo_estimate - row['actual_g']):.1f} g")
+                st.write(f"編集前の推定と実測の差 {abs(photo_estimate - row['actual_g']):.1f} g")
             with st.form(f"edit_history_{row['id']}"):
-                actual=st.number_input('はかりで測った重量（g）',min_value=.1,value=float(row['actual_g']) if row['actual_g'] is not None else None,key=f"actual_{row['id']}")
-                if st.form_submit_button('実測重量を保存'):
+                actual=st.number_input('はかりで測った重さ（g）',min_value=.1,value=float(row['actual_g']) if row['actual_g'] is not None else None,key=f"actual_{row['id']}")
+                if st.form_submit_button('実測値を保存する'):
                     try:
                         if actual is None:
-                            raise ValueError('はかりで測った重量を入力してください。')
+                            raise ValueError('はかりで測った重さを入力してください。')
                         change_measurement(row['id'],actual_g=actual,db_path=db_path)
-                        st.session_state['history_feedback']='実測重量を保存しました。'
+                        st.session_state['history_feedback']='はかりで測った重さを保存しました。'
                         st.rerun()
                     except ValueError as exc:st.error(str(exc))
                     except (OSError, sqlite3.Error):
-                        st.error('重量の変更を保存できませんでした。入力値を確認し、もう一度お試しください。')
+                        st.error('実測値を保存できませんでした。少し待ってから、もう一度保存してください。')
             confirm=st.checkbox('この履歴を一覧から削除する',key=f"delete_confirm_{row['id']}")
-            if st.button('削除を確定',disabled=not confirm,key=f"delete_{row['id']}"):
+            if st.button('一覧から削除する',disabled=not confirm,key=f"delete_{row['id']}"):
                 try:
                     change_measurement(row['id'],archive=True,db_path=db_path)
-                    st.session_state['history_feedback']='履歴を一覧から削除しました。元データは監査用に保持されています。'
+                    st.session_state['history_feedback']='測定履歴の一覧から削除しました。'
                     st.rerun()
                 except ValueError as exc:st.error(str(exc))
                 except (OSError, sqlite3.Error):
@@ -82,22 +88,23 @@ def measurement_card(row, db_path=DEFAULT_DB, *, compact=False):
 
 
 def render_history(db_path=DEFAULT_DB):
-    st.title('あなたの記録')
-    st.caption('ひと皿ずつ、振り返ろう。')
+    st.title('乾麺の測定履歴')
     if st.session_state.get('history_feedback'):st.success(st.session_state.pop('history_feedback'))
     try:
         rows = [row for row in list_measurements(db_path, include_image_estimate=True)
                 if st.session_state.get('_app_admin') or row['source_kind'] != 'synthetic']
     except (OSError, sqlite3.Error):
-        st.error('履歴を読み込めませんでした。保存先を確認し、開き直してください。')
+        st.error('測定履歴を読み込めませんでした。少し待ってから読み込み直してください。')
+        if st.button('もう一度読み込む', key='history_retry'):
+            st.rerun()
         return
     if not rows:
-        empty_state('最初の記録を残そう','ホームからパスタを撮影して、結果を保存してください。')
+        empty_state('乾麺の記録はまだありません', 'ホームでパスタの重さを測り、結果を保存するとここに表示されます。')
         return
-    search=st.text_input('履歴を検索（製品・日時・方式）',key='history_search',placeholder='製品名や日付で探す')
+    search=st.text_input('測定履歴を検索',key='history_search',placeholder='製品名や日付で探す')
     matches=[r for r in rows if search.strip().casefold() in ' '.join(str(r[k] or '') for k in ('product_name','created_at','estimator')).casefold()]
     if not matches:
-        st.info('検索条件に一致する履歴はありません。')
+        st.info('一致する履歴はありません。別の製品名や日付で検索してください。')
         return
     last_page=max(1,(len(matches)+9)//10)
     if st.session_state.get('history_page',1)>last_page:
@@ -112,7 +119,7 @@ def render_history(db_path=DEFAULT_DB):
         shown=frame.copy()
         shown.loc[shown.estimator.str.startswith('ridge:') | (shown.estimator == AREA_ESTIMATOR), 'detected_count'] = None
         st.dataframe(shown[['created_at','product_name','mode','detected_count','estimated_g','photo_estimate_g','actual_g','kcal','estimator','source_kind']],
-                     column_config={'estimated_g': '記録した推定・概算 (g)', 'photo_estimate_g': '元の推定 (g)'},
+                     column_config={'estimated_g': '記録した推定・概算 (g)', 'photo_estimate_g': '編集前の推定 (g)'},
                      hide_index=True, width='stretch')
         measured=frame[(frame.source_kind=='real') & (frame.actual_g>0) & frame.photo_estimate_g.notna()].copy()
         if len(measured):

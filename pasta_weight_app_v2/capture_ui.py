@@ -1,4 +1,4 @@
-"""Pasta Lens: 乾麺推定、学習管理と材料ベース栄養計算。"""
+"""乾麺の写真を受け取り、推定結果または撮り直し・実測の選択肢を表示する。"""
 from __future__ import annotations
 
 from pathlib import Path
@@ -48,10 +48,10 @@ def render_capture():
     generation=st.session_state.get('capture_generation',0)
     st.button('ホームに戻る', icon=':material/arrow_back:', on_click=lambda: st.session_state.pop('capture_source',None))
     admin = st.session_state.get('_app_admin', False)
-    st.subheader('乾麺の量を測る')
+    st.subheader('パスタの重さを測る')
     if admin:
         st.caption('乾麺の両端が写るように、暗い無地の背景で真上から撮影してください。')
-        st.button('撮り直す・写真を選び直す', on_click=start_capture, args=(source_kind,), key='retake_photo')
+        st.button('写真を変更する', on_click=start_capture, args=(source_kind,), key='retake_photo')
     modes = ['広げた状態', '束の断面']
     mode = modes[0]
     if admin:
@@ -61,32 +61,32 @@ def render_capture():
             if st.session_state['capture_mode'] not in modes:
                 st.session_state['capture_mode'] = modes[0]
         mode=st.selectbox('乾麺の置き方', modes, key='capture_mode',
-            format_func=lambda x: {'広げた状態':'広げている','束の断面':'束の先端を写している','束の側面・上面（回帰用）':'束を横・上から写している（現在は未対応）'}[x],
+            format_func=lambda x: {'広げた状態':'平らに広げた麺','束の断面':'束の切り口','束の側面・上面（回帰用）':'束の側面・上面（回帰モデル用）'}[x],
             help='写真に合った置き方を選んでください。',on_change=_remember_mode)
     photo = None
     using_demo = admin and source_kind.startswith('サンプル')
     if not admin:
         render_overhead_guide()
         camera_photo = receive_camera_photo(f'public_camera_{generation}', camera_colors())
-        with st.expander('写真ボタンが開かないとき'):
-            st.caption('端末のカメラで撮影してから、ここで写真を選べます。')
-            uploaded = st.file_uploader('別の方法で写真を選ぶ', type=['jpg', 'jpeg', 'png', 'webp'],
+        with st.expander('カメラや写真の選択画面が開かないとき'):
+            st.caption('端末のカメラで撮った写真も、ここから選べます。')
+            uploaded = st.file_uploader('乾麺の写真を選ぶ（JPEG・PNG・WebP）', type=['jpg', 'jpeg', 'png', 'webp'],
                                         key=f'upload_pasta_{generation}', on_change=_clear_previous_capture)
         photo = camera_photo if camera_photo is not None else uploaded
     elif using_demo and mode == '束の側面・上面（回帰用）':
-        st.info('この状態のCGサンプルはありません。対応する実写真を使用してください。')
+        st.info('この置き方のCGサンプルはありません。束の側面か上面を撮った写真を選んでください。')
     elif using_demo:
         path = BASE_DIR / 'sample_images' / ('demo_spread_12.png' if mode == '広げた状態'
                                              else 'demo_bundle_16.png')
         photo = Image.open(path)
-        st.caption('表示されるのは**CGのテスト画像**です。実際の乾麺写真ではありません。')
+        st.caption('操作確認用のCG画像です。')
     elif source_kind == '写真をアップロード':
-        photo = st.file_uploader('JPEG / PNG形式の乾麺写真', type=['jpg', 'jpeg', 'png'],
+        photo = st.file_uploader('乾麺の写真を選ぶ（JPEG・PNG）', type=['jpg', 'jpeg', 'png'],
                                  key=f'upload_pasta_{generation}', on_change=_clear_previous_capture)
     else:
-        photo = st.camera_input('乾麺を撮影', key=f'camera_pasta_{generation}', on_change=_clear_previous_capture)
-        st.caption('スマートフォンのブラウザでカメラを使用するには、HTTPSなどの安全な接続が必要です。'
-                   'カメラが開けない場合は標準カメラで撮影後、アップロードしてください。')
+        photo = st.camera_input('乾麺の写真を撮る', key=f'camera_pasta_{generation}', on_change=_clear_previous_capture)
+        st.caption('カメラを使うにはHTTPSなどの安全な接続が必要です。'
+                   '開けないときは端末のカメラで撮り、写真を選んでください。')
 
     if photo is None and st.session_state.get('capture_photo') is not None:
         photo=st.session_state['capture_photo']
@@ -95,7 +95,7 @@ def render_capture():
     if admin and source_kind == 'スマホで撮影':
         st.button('カメラが開かない場合は写真から選ぶ',on_click=start_capture,args=('写真をアップロード',),key='camera_fallback')
     if photo is None:
-        st.caption('写真は解析のためにこのアプリのサーバーへ送信されます。保存ボタンを押すと履歴に残ります。')
+        st.caption('写真を選ぶと、アプリを起動したPCに送られます。履歴に残すには、結果画面で保存してください。')
         return
     original_geometry = {}
     try:
@@ -110,7 +110,10 @@ def render_capture():
             log_info(WEIGHT, '写真入力を見送り')
         else:
             log_error(WEIGHT, '写真の読み込み 失敗')
-        st.error('写真を読み込めませんでした。JPEG・PNG・WebP（25MB・2500万画素以下）を選び直してください。iPhoneのHEIC写真はJPEGに変換してください。')
+        formats = 'JPEG・PNG' if admin and source_kind == '写真をアップロード' else 'JPEG・PNG・WebP'
+        st.error(f'写真を読み込めませんでした。{formats}の写真を選び直してください（25 MB以下、2,500万画素以下）。')
+        if str(getattr(photo, 'name', '')).lower().endswith(('.heic', '.heif')):
+            st.caption('この形式の写真は、JPEGに書き出してから選んでください。')
         st.button('写真を選び直す',key='decode_retake',on_click=start_capture,args=('写真をアップロード',),width='stretch')
         st.button('はかりで測った重さを記録する',key='decode_manual',on_click=start_manual_weight,width='stretch')
         return
@@ -122,14 +125,13 @@ def render_capture():
             raw_sha256=hashlib.sha256(photo.getvalue()).hexdigest() if hasattr(photo, 'getvalue') else None,
         )
         st.rerun()
-    st.image(preview, caption='撮影した写真 · 向きは自動補正済み', width='stretch')
-    st.caption('麺の全体が写っているか確認してください。撮影状態は手動で選択します。')
-    st.subheader('写真の確認')
+    st.image(preview, caption='選んだ写真', width='stretch')
+    st.subheader('測定に使う製品')
     try:
         products = list_products()
     except (OSError,sqlite3.Error):
         log_error(WEIGHT, '製品情報の読み込み 失敗')
-        st.error('製品情報を開けませんでした。写真は保持しています。少し待って、もう一度お試しください。')
+        st.error('製品情報を読み込めませんでした。少し待って「製品情報を読み直す」を押してください。')
         if st.button('製品情報を読み直す',key='products_retry'):st.rerun()
         return
     product_ids = {p['id']: p for p in products
@@ -147,10 +149,10 @@ def render_capture():
         if render_area_candidate(preview, product, photo.getvalue()):
             return
     if product['name'].startswith('デモ用'):
-        st.warning('現在の製品データは**仮の数値**です。実際の重量・カロリーではありません。'
+        st.warning('デモ用の重量と栄養情報で計算します。'
                    '設定の「製品・校正」で自分の製品を登録してください。')
     elif strand_calibration(product) is None:
-        st.info('この製品は重量の校正が未設定です。推定できない場合も、はかりで測った重さを入力して保存できます。')
+        st.info('この製品には1本あたりの重さが登録されていません。はかりで測った値はそのまま記録できます。')
     if not using_demo and (product['name'].startswith('デモ用') or strand_calibration(product) is None):
         st.button('製品を登録・校正する', key='capture_calibration', on_click=open_calibration, args=(product,))
 
@@ -169,7 +171,7 @@ def render_capture():
     parameters = (dict(st.session_state.get('research_spread', DEFAULT_SPREAD)) if developer else dict(DEFAULT_SPREAD)) if mode == '広げた状態' else ((dict(st.session_state.get('research_bundle', DEFAULT_BUNDLE)) if developer else dict(DEFAULT_BUNDLE)) if mode == '束の断面' else {})
 
     if mode == '束の側面・上面（回帰用）' and not using_regression:
-        st.info('この置き方は現在の通常測定では対応していません。麺を離して広げるか、束の先端が見えるように撮り直してください。')
+        st.info('本数を数えるには、麺を離して広げるか、束の切り口が見える向きで撮り直してください。')
         from manual_weight_ui import recovery
         recovery(product,preview,synthetic=using_demo)
         return
@@ -215,7 +217,7 @@ def _unfinished_count_diagnostic(product, reason):
 
 
 def _count_diagnostic(result, product, mode, using_demo):
-    """Use one decision for the displayed diagnosis, weight and save action."""
+    """診断表示と保存の可否には同じ判定を使う。"""
     manual_count = None
     if not st.session_state.get('_app_admin'):
         return decide_count_weight(product, result, mode=mode, using_demo=using_demo), False
@@ -227,7 +229,7 @@ def _count_diagnostic(result, product, mode, using_demo):
             if st.checkbox('誤検出があるので、本数を手動修正する', key='override_count'):
                 entered = st.number_input('実際に確認した本数', min_value=1,
                                           value=None, step=1, key='manual_count')
-                # An empty correction means zero confirmed strands, never reuse the rejected count.
+                # 手入力が空なら確認済みは0本。訂正前の自動検出数に戻さない。
                 manual_count = entered if entered is not None else 0
                 st.caption('重量計算には手入力した本数を使います。')
         decision = decide_count_weight(product, result, mode=mode, using_demo=using_demo,
@@ -268,7 +270,7 @@ def _optional_result_product(request):
         products = {p['id']: p for p in list_products() if not p['name'].startswith('デモ用')}
     except (OSError, sqlite3.Error):
         log_error(WEIGHT, '製品情報の読み込み 失敗')
-        st.warning('登録済みの製品を読み込めませんでした。写真は保持しています。一般的な乾麺として実測重量を入力できます。')
+        st.warning('登録済みの製品を読み込めませんでした。一般的な乾麺として続けるか、製品情報を読み直してください。')
         if st.button('製品情報を読み直す', key='result_product_retry'):
             st.rerun()
         return STANDARD_DRY_PASTA
@@ -284,7 +286,7 @@ def _optional_result_product(request):
         request['product'] = product
         request.pop('_logged_estimate_outcome', None)
         if request.get('product_initialized') and product['id'] == previous['id']:
-            # Refresh a changed calibration before accepting a pending save.
+            # 保存前に、変更された校正値を結果に反映する。
             st.session_state['capture_product_refreshed'] = True
             st.rerun()
     request['product_initialized'] = True
@@ -342,7 +344,7 @@ def _show_density_diagnostic(diagnostic):
 
 
 def _show_area_diagnostic(request):
-    with st.expander('乾麺の抽出結果を見る'):
+    with st.expander('写真のどこを読み取ったか見る'):
         if '_area_diagnostic' not in request:
             try:
                 request['_area_diagnostic'] = diagnose(request['rgb'])
@@ -351,12 +353,11 @@ def _show_area_diagnostic(request):
                 request['_area_diagnostic'] = None
         diagnostic = request['_area_diagnostic']
         if diagnostic is None:
-            st.caption('この写真の抽出結果を表示できませんでした。')
+            st.caption('麺を読み取った範囲を表示できませんでした。必要に応じて別の写真を選んでください。')
             return
-        st.image(diagnostic.overlay, caption='解析に使った写真に抽出結果を重ねています。',
+        st.image(diagnostic.overlay, caption='写真から読み取った麺の範囲',
                  width='stretch', output_format='PNG')
-        st.caption('緑は乾麺の候補、オレンジは判定から除いた画像端の候補、赤は見切れの可能性がある画像端の候補です。'
-                   '画像端の赤い画素が縮小表示で見えにくい場合は、表の接触区間で位置を確認できます。')
+        st.caption('緑は麺として読み取った部分、オレンジは除いた部分です。赤は麺の候補が写真の端に触れている位置です。')
         if st.session_state.get('_app_admin'):
             _edge_contact_tables(diagnostic)
             _show_density_diagnostic(diagnostic)
@@ -364,13 +365,12 @@ def _show_area_diagnostic(request):
             if any(contact.retained for contact in diagnostic.contacts):
                 st.caption('麺が画像の端で切れている可能性があります。余白を入れて撮り直してください。')
             if diagnostic.density_rejected:
-                st.caption('麺の候補が密集しています。麺を重ねずに広げると、写っている面積を確認しやすくなります。')
+                st.caption('麺が密集して見えます。重なった部分は少なく見積もることがあるので、隙間を空けて撮ってください。')
 
 
 def _render_area_result(request, product) -> str | None:
-    """Return the calculation failure when the count fallback is needed."""
+    """面積で測れない場合は理由を返し、本数での推定に進む。"""
     rgb = request['rgb']
-    _show_area_diagnostic(request)
     if '_area_estimate' not in request:
         try:
             with st.spinner('写真から乾麺の面積を調べています…'):
@@ -380,6 +380,7 @@ def _render_area_result(request, product) -> str | None:
             request['_area_estimate'] = None
     area = request['_area_estimate']
     if area is None or area.weight_g is None:
+        _show_area_diagnostic(request)
         return area.reason if area is not None else '面積の解析を完了できませんでした。'
     if 'saved_product' not in request:
         product = _optional_result_product(request)
@@ -397,6 +398,7 @@ def _render_area_result(request, product) -> str | None:
                          using_demo=False, detected_count=0, estimator=AREA_ESTIMATOR,
                          diagnostics=diagnostics, explanation='乾麺の可視面積による概算',
                          extrapolated=area.extrapolated)
+    _show_area_diagnostic(request)
     return None
 
 
@@ -411,7 +413,7 @@ def render_results(request):
     if not admin:
         render_preview_tools(rgb, 'dry_preview_' + str(st.session_state.get('capture_generation', 0)))
     if not admin and 'saved_product' not in request:
-        with st.expander('束の先端を撮影した場合'):
+        with st.expander('束の切り口を撮ったとき'):
             st.selectbox('乾麺の置き方', ['広げた状態', '束の断面'],
                          index=0 if mode == '広げた状態' else 1,
                          key='result_capture_mode', on_change=_change_placement, args=(request,))
@@ -433,7 +435,7 @@ def render_results(request):
             request['product'] = product
             request.pop('_logged_estimate_outcome', None)
             st.session_state['capture_product_refreshed'] = True
-            # Discard an in-flight save click intended for the previous calibration.
+            # 古い校正値を表示している間に押された保存は受け付けない。
             st.rerun()
     if st.session_state.pop('capture_product_refreshed', False):
         st.info('製品情報が更新されました。新しい校正値による結果を確認してください。')
@@ -496,12 +498,11 @@ def render_results(request):
                 if not admin:
                     request['_geometry'] = mask_geometry(result.mask)
                     log_info(WEIGHT, '乾麺の画像解析 完了')
-            # A request is replaced when its photo, placement or settings change.
-            # Keep this private result in this session only, not a shared cache.
+            # 撮影条件が変わるまで同じ結果を使う。写真の解析結果はセッション間で共有しない。
             request['_detection_result']=result
     except Exception:
         log_error(WEIGHT, '乾麺の本数検出 失敗')
-        st.error('本数の検出を完了できませんでした。もう一度試すか、写真を選び直してください。')
+        st.error('麺の本数を読み取れませんでした。もう一度試すか、別の写真を選んでください。')
         _unfinished_count_diagnostic(product, '本数の検出処理でエラーが発生しました。')
         if st.button('再試行する'):st.rerun()
         if not admin and 'saved_product' not in request:
@@ -511,15 +512,13 @@ def render_results(request):
     if not admin:
         if '_geometry' not in request:  # A session may already hold the count result.
             request['_geometry'] = mask_geometry(result.mask)
-        if request['_geometry']['mask_area_px']:
-            st.caption('乾麺候補の領域と形状を解析しました。')
         if 'saved_product' not in request:
             product = _optional_result_product(request)
     try:
         decision, manual = _count_diagnostic(result, product, mode, using_demo)
     except Exception:
         log_error(WEIGHT, '検出本数による重量計算 失敗')
-        st.error('写真の重量を計算できませんでした。撮り直すか、実測重量を入力してください。')
+        st.error('重さを計算できませんでした。別の写真を選ぶか、はかりの値を入力してください。')
         recovery(product, rgb, synthetic=using_demo)
         return
     if st.session_state.get('_app_admin'):
@@ -532,12 +531,12 @@ def render_results(request):
         if admin:
             st.warning('重量を計算できません。' + ' '.join(decision.reasons))
         elif area_reason:
-            st.warning('面積から重量を推定できませんでした。' + area_reason)
+            st.warning('写真から重さを推定できませんでした。麺を暗い無地の台に広げ、両端まで入れて撮り直してください。')
         else:
-            photo_reasons = [reason for code, reason in zip(decision.reason_codes, decision.reasons)
-                             if code != 'uncalibrated']
-            st.warning('写真から重さを推定できませんでした。' +
-                       (' '.join(photo_reasons) or 'この撮影方法では製品の1本重量が必要です。'))
+            if decision.reason_codes == ('uncalibrated',):
+                st.warning('束の切り口から測るには、製品ごとの1本の重さが必要です。麺を広げて撮り直すか、はかりの値を入力してください。')
+            else:
+                st.warning('束の本数を読み取れませんでした。切り口がすべて写る向きで撮り直してください。')
         recovery(product, rgb, synthetic=using_demo)
         return
 
@@ -549,7 +548,8 @@ def render_results(request):
         st.success('CGサンプルの重量計算ができました。')
     else:
         _log_estimate_outcome(request, '検出本数による重量計算 完了')
-        st.success('写真の検出本数と製品の校正値から重量を推定しました。')
+        if admin:
+            st.success('検出した本数から重さを計算しました。')
     estimator = 'manual_count' if manual else 'opencv'
     diagnostics = trace(rgb, estimator=estimator, product=product, mode=mode,
                         raw_sha256=request.get('raw_sha256'), parameters=dict(

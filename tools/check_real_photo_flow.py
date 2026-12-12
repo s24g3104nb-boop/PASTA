@@ -43,14 +43,14 @@ for path,name,known_count in records:
         at.run()
     at.selectbox(key='which_product').set_value(fixture['id']).run()
     assert not at.exception,at.exception
-    assert not any(m.label=='推定重量' for m in at.metric)
+    assert not any(m.label=='乾麺の重さ（推定）' for m in at.metric)
     cached=at.session_state['result_request']['_detection_result']
     save_product('隔離したUI検査用・仮校正',.7,350,12,2,70,product_id=fixture['id'])
     at.run()
     assert not at.exception,at.exception
     assert at.session_state['result_request']['product']['g_per_strand']==.7
     assert at.session_state['result_request']['_detection_result'] is cached
-    displayed=[m.value for m in at.metric if m.label=='推定重量']
+    displayed=[m.value for m in at.metric if m.label=='乾麺の重さ（推定）']
     if displayed:
         assert displayed == [f'{cached.count*.7:.1f} g']
     else:

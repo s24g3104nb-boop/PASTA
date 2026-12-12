@@ -1,4 +1,4 @@
-"""Research controls are opt-in; ordinary capture uses existing estimator defaults."""
+"""管理画面で使う撮影試験と推定条件の設定。"""
 import streamlit as st
 from ui_shell import start_capture
 from training_ui import render_training_tab
@@ -11,8 +11,8 @@ def _remember(widget, durable):
 
 
 def render_developer_tools():
-    st.caption('管理用の別データ領域で実行しています。')
-    enabled = st.checkbox('測定で開発用設定を使う', value=st.session_state.get('dev_tools_enabled', False),
+    st.caption('ここでの測定結果は管理用フォルダーに保存します。')
+    enabled = st.checkbox('管理画面の測定に開発用設定を使う', value=st.session_state.get('dev_tools_enabled', False),
                           key='dev_tools_toggle', on_change=_remember,
                           args=('dev_tools_toggle', 'dev_tools_enabled'))
     st.session_state['dev_tools_enabled'] = enabled
@@ -63,5 +63,5 @@ def render_developer_tools():
             st.image(last['mask'], caption='検出対象', width='stretch')
             st.write(last['count'], '個')
             st.json(last['parameters'])
-    st.caption('CGサンプルは操作確認用です。実写の推定精度を示すものではありません。')
+    st.caption('CGサンプルで解析から保存までの操作を試せます。実写での精度評価には使いません。')
     st.button('サンプルで試す', on_click=start_capture, args=('サンプル画像（今すぐ試す）',), key='home_demo')

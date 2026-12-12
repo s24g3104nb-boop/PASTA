@@ -1,4 +1,4 @@
-"""Optional developer check; writes only to a new temporary directory."""
+"""利用者の記録に触れず、一時フォルダーで配布版の起動と保存を試す。"""
 import os
 from pathlib import Path
 import tempfile
@@ -17,7 +17,7 @@ with tempfile.TemporaryDirectory(prefix='pasta-pack-test-') as temp:
     save_product('配布検証用',0,350,12,2,70)
     app.button(key='home_manual_weight').click().run()
     app.selectbox(key='manual_only_product').set_value(2).run()
-    next(n for n in app.number_input if n.label=='はかりで測った実測重量（g）').set_value(100.).run()
+    next(n for n in app.number_input if n.label=='はかりで測った乾麺の重さ（g）').set_value(100.).run()
     app.button(key='manual_weight_save').click().run()
     assert not app.exception,app.exception
     row=list_measurements()[0]
@@ -32,4 +32,4 @@ with tempfile.TemporaryDirectory(prefix='pasta-pack-test-') as temp:
     app.radio(key='main_nav').set_value('記録').run()
     app.selectbox(key='record_kind').set_value('料理・栄養').run()
     assert not app.exception and app.selectbox(key='cooking_measurement')
-print('PASS: first launch, 100g manual/no photo, 350kcal, diary, public settings and cooking route')
+print('確認完了。写真なしで入力した100 gの栄養は、テスト用製品で350 kcalです。日記への保存、設定、料理の画面も確認しました。')

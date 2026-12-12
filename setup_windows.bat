@@ -1,10 +1,10 @@
 @echo off
-chcp 65001 >nul
-setlocal
-if not exist "%~dp0packaging\windows\setup_windows.bat" (
- echo 必要な起動ファイルがありません。GitHubのZIPをすべて展開してください。
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
+if not exist "packaging\windows\setup_windows.bat" (
+ echo Missing packaging\windows\setup_windows.bat. Extract the entire ZIP and try again.
  pause
  exit /b 1
 )
-call "%~dp0packaging\windows\setup_windows.bat" --source
+call "packaging\windows\setup_windows.bat" --source
 exit /b %errorlevel%

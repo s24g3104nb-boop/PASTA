@@ -1,4 +1,4 @@
-"""Independent, idempotent local meals with immutable calculation snapshots."""
+"""日記を再送しても重複登録せず、保存時に使った測定値と栄養計算の根拠を残す。"""
 from datetime import date as Date, time as Time, datetime, timezone, timedelta
 from pathlib import Path
 import json
@@ -66,8 +66,8 @@ def _sources(c,measurement_id,cooking_session_id):
     if cooking_session_id is not None:
         tables={r[0] for r in c.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         row=c.execute('SELECT * FROM cooking_sessions WHERE id=?',(cooking_session_id,)).fetchone() if 'cooking_sessions' in tables else None
-        if row is None:raise ValueError('関連する料理の計算が見つかりません。')
-        if measurement_id is not None and measurement_id!=row['measurement_id']:raise ValueError('乾麺の記録と料理の計算が一致していません。')
+        if row is None:raise ValueError('料理の計算結果が見つかりません。使う記録を選び直してください。')
+        if measurement_id is not None and measurement_id!=row['measurement_id']:raise ValueError('別の乾麺で計算した料理です。乾麺の記録か料理を選び直してください。')
         measurement_id=row['measurement_id']
         calculation=json.loads(row['calculation_json'])
         status=calculation.get('nutrition_basis','confirmed_amounts')
@@ -77,7 +77,7 @@ def _sources(c,measurement_id,cooking_session_id):
             source += ' · 料理名は写真の候補から利用者が確認'
     if measurement_id is not None:
         row=c.execute('SELECT * FROM measurements WHERE id=?',(measurement_id,)).fetchone()
-        if row is None:raise ValueError('関連する乾麺の記録が見つかりません。')
+        if row is None:raise ValueError('乾麺の記録が見つかりません。使う記録を選び直してください。')
         snapshot=dict(row)
         if nutrition is None and all(snapshot.get(k) is not None for k in ('kcal_100','protein_100','fat_100','carb_100')):
             weight=snapshot['actual_g'] if snapshot['actual_g'] is not None else snapshot['estimated_g']
@@ -91,7 +91,7 @@ def _sources(c,measurement_id,cooking_session_id):
 @logged_operation(RECORDS, '食事記録の保存・編集')
 def save(ident,date,time,name,memo='',photo=None,db=DEFAULT_DB,*,meal_type='',measurement_id=None,
          cooking_session_id=None,edit=False,expected_updated_at=None,remove_photo=False,finished_recipe=None):
-    if not isinstance(ident,str) or not ident or len(ident)>128:raise ValueError('記録の識別情報を確認してください。')
+    if not isinstance(ident,str) or not ident or len(ident)>128:raise ValueError('この記録を保存できません。日記の一覧から食事の記録を開き直してください。')
     if type(date) is not Date or not Date(1900,1,1)<=date<=Date(2100,12,31):raise ValueError('食べた日を確認してください。')
     if time is not None and not isinstance(time,Time):raise ValueError('食べた時刻を確認してください。')
     if not isinstance(name,str) or not name.strip() or len(name)>120:raise ValueError('料理名を120文字以内で入力してください。')
@@ -107,7 +107,7 @@ def save(ident,date,time,name,memo='',photo=None,db=DEFAULT_DB,*,meal_type='',me
             if old and not edit:
                 if old['deleted']:raise ValueError('削除済みの記録です。別の食事として記録してください。')
                 return _decode(old)
-            if edit and (old is None or old['deleted']):raise ValueError('編集する記録が見つかりません。')
+            if edit and (old is None or old['deleted']):raise ValueError('編集する記録が見つかりません。日記の一覧から選び直してください。')
             if edit and expected_updated_at and expected_updated_at!=old['updated_at']:raise ValueError('別の画面で更新されています。一覧から記録を開き直してください。')
             mid,snapshot,status,source,nutrition=_sources(c,measurement_id,cooking_session_id)
             same_link = old and old['measurement_id'] == mid and old['cooking_session_id'] == cooking_session_id

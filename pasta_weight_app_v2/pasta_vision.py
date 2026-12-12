@@ -77,15 +77,14 @@ def image_quality_warnings(rgb: np.ndarray) -> list[str]:
     gray = cv2.cvtColor(rgb, cv2.COLOR_RGB2GRAY)
     warnings = []
     if min(rgb.shape[:2]) < 64:
-        warnings.append('画像が小さすぎます。乾麺を大きく撮り直してください。')
+        warnings.append('画像が小さすぎます。元の写真を選ぶか、麺全体が入る距離で撮り直してください。')
     laplacian = cv2.Laplacian(gray, cv2.CV_32F)
     dark = gray.mean() < 15
     washed_out = gray.mean() > 245 and gray.std() < 8
     blurred = laplacian.var() < 3
     if dark or washed_out or blurred:
-        # A small number of sharp strands can occupy <1% of a black tray.
-        # Recheck the visible colour region and its edges at the same thresholds.
-        # This only allows the detector to run; it does not certify a strand count.
+        # 黒いトレーに少量の麺を置くと、鮮明でも写真全体は暗く見える。
+        # 麺に近い色の範囲で再判定し、条件を満たす写真だけ本数検出に渡す。
         hsv = cv2.cvtColor(rgb, cv2.COLOR_RGB2HSV)
         candidate = cv2.inRange(hsv, (7, 12, 60), (45, 255, 255))
         if cv2.countNonZero(candidate) >= 160:
@@ -94,11 +93,11 @@ def image_quality_warnings(rgb: np.ndarray) -> list[str]:
             if local.mean() >= 15 and local.std() >= 8 and laplacian[region].var() >= 3:
                 return warnings
     if dark:
-        warnings.append('暗すぎて判別できません。明るさを改善して再撮影してください。')
+        warnings.append('写真が暗く、麺が見えにくくなっています。明るい場所で撮り直してください。')
     elif washed_out:
-        warnings.append('白飛びまたは対象がほとんど見えません。露出と背景を変えてください。')
+        warnings.append('写真が白く、麺を見分けられません。暗い無地の台に置いて撮り直してください。')
     if blurred:
-        warnings.append('輪郭を確認できません。ピントを合わせて再撮影してください。')
+        warnings.append('麺の輪郭がはっきりしません。麺にピントを合わせて撮り直してください。')
     return warnings
 
 

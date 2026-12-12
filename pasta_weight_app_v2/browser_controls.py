@@ -44,7 +44,7 @@ def receive_camera_photo(key, colors):
     try:
         photo = BytesIO(decode_photo_payload(result.get('content')))
     except ValueError:
-        st.error('撮影した写真を読み込めませんでした。撮り直すか、写真をアップロードしてください。')
+        st.error('写真を読み込めませんでした。撮り直すか、JPEG・PNG・WebPの写真を選び直してください。')
         return None
     name = result.get('name')
     photo.name = Path(name).name[:128] if isinstance(name, str) else 'camera-photo'

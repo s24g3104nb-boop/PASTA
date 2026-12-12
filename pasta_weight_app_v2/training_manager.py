@@ -88,6 +88,17 @@ def _job_dir(job_id, db_path):
 def _process_matches(pid, job_id):
     if not pid:
         return False
+    if os.name == 'nt':
+        # Windows の os.kill(pid, 0) は Ctrl+C を送る。待機用の権限だけで終了状態を調べる。
+        import _winapi
+        try:
+            handle = _winapi.OpenProcess(_winapi.SYNCHRONIZE, False, int(pid))
+        except OSError:
+            return False
+        try:
+            return _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_TIMEOUT
+        finally:
+            _winapi.CloseHandle(handle)
     if os.name == 'posix' and Path('/proc').is_dir():
         try:
             return job_id.encode() in Path(f'/proc/{int(pid)}/cmdline').read_bytes()

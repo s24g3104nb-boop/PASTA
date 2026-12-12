@@ -208,12 +208,12 @@ def run(originals,annotations,output):
         label_sha256=hashlib.sha256((originals/'labels.csv').read_bytes()).hexdigest(),
         image_sha256={r['original_filename']:r['sha256'] for r in records},
         versions=dict(python=platform.python_version(),opencv=cv2.__version__,numpy=np.__version__),rows=results)
-    (output/'comparison.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
+    (output/'comparison.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False), encoding='utf-8')
     keys=[k for k in results[0] if k!='geometry_at_512']
     with (output/'features.csv').open('w',newline='',encoding='utf-8') as f:
         w=csv.DictWriter(f,fieldnames=keys);w.writeheader();w.writerows({k:r[k] for k in keys} for r in results)
     page='''<!doctype html><html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>マスク方式比較（非公開）</title><style>body{font-family:sans-serif;background:#faf8f2;color:#29352e;margin:20px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}section,article{background:white;border:1px solid #ddd;border-radius:12px;padding:12px;margin:10px 0}img{max-width:100%}details img{max-height:600px}select{font-size:18px;padding:8px}</style><h1>15枚・8方式のマスク比較</h1><p>非公開／全15枚は1物理試料系列／学習未承認／重量推定・独立精度評価は未実施。</p><p>各パネル：左上=元画像、右上=マスク、左下=輪郭・円、右下=現行との差分。緑=追加、赤=除去であり、正解・不正解の色分けではありません。</p><p>mask面積には手・背景が含まれ得ます。局所ROIは人手で指定した比較条件で、撮影だけの自動推定ではありません。分割数・円数は正解本数ではありません。60g手持ち側面の局所断面は未対応です。</p><label>撮影状態 <select id="mode"><option value="all">すべて</option><option>spread_overlap</option><option>bundle_ends_low_angle</option><option>handheld_bundle_ends</option></select></label><p><a href="feature_trends.png">特徴量の推移</a> · <a href="scale_sensitivity.png">縮小変化</a> · <a href="features.csv">全特徴量CSV</a></p>'''+''.join(cards)+'''<script>document.querySelector('#mode').onchange=e=>document.querySelectorAll('article').forEach(a=>a.hidden=e.target.value!=='all'&&a.dataset.mode!==e.target.value)</script></html>'''
-    (output/'index.html').write_text(page)
+    (output/'index.html').write_text(page, encoding='utf-8')
     return report
 
 if __name__=='__main__':

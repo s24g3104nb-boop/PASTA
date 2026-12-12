@@ -1,4 +1,4 @@
-"""Photo suggestions and selection for the three editable standard recipes."""
+"""写真の色から標準レシピを提案する。利用者が選び直した料理を優先する。"""
 
 import cv2
 import streamlit as st
@@ -9,7 +9,7 @@ from operation_logs import RECORDS, log_error
 
 
 def _remember_dish_choice(draft, key):
-    # A photo change can clear this widget before Streamlit delivers its callback.
+    # 写真を変更すると、コールバックの実行前に選択欄が消えることがある。
     if key in st.session_state:
         draft['manual_dish_choice'] = st.session_state[key]
 
@@ -26,15 +26,15 @@ def render_dish_choice(rgb, draft, *, prefer_photo=False):
 
     suggested = getattr(draft.get('photo_suggestion'), 'name', None) if rgb is not None else None
     if suggested:
-        st.info(f'写真からの料理候補：{suggested}')
+        st.info(f'写真の色から見ると、{suggested}に近そうです。')
     elif rgb is not None and draft.get('photo_analysis_failed'):
-        st.caption('写真の色を解析できませんでした。料理を選んで続けられます。')
+        st.caption('写真から候補を出せませんでした。料理名を入力するか、レシピを選んでください。')
 
     names = [None, *STANDARD_DISH_NAMES]
     current_recipe = draft.get('finished_recipe', {}).get('dish')
     default = suggested if prefer_photo and suggested else current_recipe or suggested
     current = draft.get('manual_dish_choice', default)
     index = names.index(current) if current in names else 0
-    return st.selectbox('標準レシピの料理', names, index=index, key=candidate_key,
+    return st.selectbox('標準レシピ（任意）', names, index=index, key=candidate_key, placeholder='レシピを選ばない',
                         on_change=_remember_dish_choice, args=(draft, candidate_key),
-                        format_func=lambda name: name or '料理を選ぶ（任意）')
+                        format_func=lambda name: name or 'レシピを選ばない')

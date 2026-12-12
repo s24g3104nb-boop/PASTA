@@ -41,7 +41,7 @@ with BytesIO() as fixture:
 assert not app.exception, app.exception
 assert 'open_clip' not in sys.modules
 assert not any('判別できません' in entry.value for entry in app.info)
-selector = next(widget for widget in app.selectbox if widget.label == '標準レシピの料理')
+selector = next(widget for widget in app.selectbox if widget.label == '標準レシピ（任意）')
 assert selector.value == 'トマトパスタ'
 assert any('トマトパスタの標準レシピ' in entry.value for entry in app.caption)
 selector.set_value('ジェノベーゼ').run()

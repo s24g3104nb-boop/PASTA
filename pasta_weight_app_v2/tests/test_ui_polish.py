@@ -29,10 +29,10 @@ from streamlit.testing.v1 import AppTest
 
 at = AppTest.from_file('pasta_weight_app_v2/app.py', default_timeout=20).run()
 assert not at.exception
-assert at.button(key='home_camera').label == '乾麺を測定'
-assert at.button(key='home_meal').label == '完成料理を記録'
-assert at.button(key='home_calendar').label == 'カレンダー'
-assert at.button(key='home_history').label == '食事日記'
+assert at.button(key='home_camera').label == 'パスタの重さを測る'
+assert at.button(key='home_meal').label == '食事を記録する'
+assert at.button(key='home_calendar').label == 'カレンダーを見る'
+assert at.button(key='home_history').label == 'パスタ日記を見る'
 assert not any(button.key == 'home_demo' for button in at.button)
 
 at.button(key='home_meal').click().run()

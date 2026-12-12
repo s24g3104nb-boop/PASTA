@@ -23,7 +23,7 @@ b=BytesIO();Image.fromarray(rgb).save(b,'PNG')
 at.session_state['capture_photo']=b
 at.run()
 assert at.selectbox(key='which_product').value is None
-assert not any(m.label=='推定重量' for m in at.metric)
+assert not any(m.label=='乾麺の重さ（推定）' for m in at.metric)
 at.selectbox(key='which_product').set_value(p['id']).run()
 assert any(m.value=='24.1 g' for m in at.metric),at.exception
 at.checkbox(key='actual_known').check().run()

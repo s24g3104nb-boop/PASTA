@@ -55,7 +55,7 @@ def run(csv_path,calibration_path,output,allow_synthetic=False):
     if output.exists():raise ValueError('新しい実験ディレクトリを指定してください。')
     samples=load_dataset(csv_path)
     validate_research_data(samples,allow_synthetic)
-    book=json.loads(Path(calibration_path).read_text())
+    book=json.loads(Path(calibration_path).read_text(encoding='utf-8'))
     calibrations={pid:ProductCalibration(**value).validate() for pid,value in book.items()}
     if any(c.product_id!=pid for pid,c in calibrations.items()):raise ValueError('製品IDと校正表のキーが一致しません。')
     if any(s.values['product_id'] not in calibrations for s in samples):raise ValueError('対応する実測製品校正がありません。')
@@ -101,8 +101,8 @@ def run(csv_path,calibration_path,output,allow_synthetic=False):
         split_groups={split:len(grouping([s for s in samples if s.values['split']==split])) for split in ('train','val','test')},
         numpy=np.__version__,opencv=cv2.__version__,reports=reports,rows=rows)
     output.mkdir(parents=True)
-    (output/'models.json').write_text(json.dumps(artifact,ensure_ascii=False,indent=2,allow_nan=False))
-    (output/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
+    (output/'models.json').write_text(json.dumps(artifact,ensure_ascii=False,indent=2,allow_nan=False), encoding='utf-8')
+    (output/'report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False), encoding='utf-8')
     return report
 
 

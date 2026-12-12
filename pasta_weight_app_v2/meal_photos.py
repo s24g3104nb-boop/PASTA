@@ -1,4 +1,4 @@
-"""Separate cooked-photo decoding and private storage; no image nutrition inference."""
+"""料理の写真を検査し、日記専用のフォルダーに保存する。"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,6 +13,10 @@ from pasta_vision import image_to_rgb
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 
 
+class MealPhotoInputError(ValueError):
+    """写真の選び直しに使える、利用者向けのメッセージ。"""
+
+
 @dataclass(frozen=True)
 class PreparedMealPhoto:
     content: bytes
@@ -22,7 +26,7 @@ class PreparedMealPhoto:
 
 
 def prepare_photo(upload) -> PreparedMealPhoto:
-    """Validate bytes and produce bounded RGB PNG without camera EXIF or GPS."""
+    """撮影場所などのEXIF情報が残らないよう、検査後の画像をPNGに変換する。"""
     if isinstance(upload, (bytes, bytearray)):
         payload = bytes(upload)
     elif hasattr(upload, 'getvalue'):
@@ -32,19 +36,21 @@ def prepare_photo(upload) -> PreparedMealPhoto:
         upload.save(buffer, 'PNG')
         payload = buffer.getvalue()
     else:
-        raise ValueError('JPEG・PNG・WebPの写真を選び直してください。')
-    if not payload or len(payload) > MAX_UPLOAD_BYTES:
-        raise ValueError('写真は25MiB以下の画像を選んでください。')
+        raise MealPhotoInputError('JPEG・PNG・WebPの写真を選び直してください。')
+    if not payload:
+        raise MealPhotoInputError('写真が空です。別の写真を選んでください。')
+    if len(payload) > MAX_UPLOAD_BYTES:
+        raise MealPhotoInputError('写真のサイズを25 MB以下にするか、別の写真を選んでください。')
     try:
         with Image.open(BytesIO(payload)) as probe:
             if probe.format not in ('JPEG', 'PNG', 'WEBP'):
-                raise ValueError('JPEG・PNG・WebPの写真を選び直してください。')
+                raise MealPhotoInputError('JPEG・PNG・WebPの写真を選び直してください。')
             if probe.width * probe.height > 25_000_000:
-                raise ValueError('写真は2500万画素以下にしてください。')
+                raise MealPhotoInputError('写真を2,500万画素以下に縮小するか、別の写真を選んでください。')
             probe.verify()
         rgb = image_to_rgb(BytesIO(payload), max_side=1600)
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError) as exc:
-        raise ValueError('写真を読み込めません。別のJPEG・PNG・WebP画像を選んでください。') from exc
+        raise MealPhotoInputError('写真を読み込めませんでした。別のJPEG・PNG・WebPの写真を選んでください。') from exc
     buffer = BytesIO()
     Image.fromarray(rgb).save(buffer, 'PNG')
     content = buffer.getvalue()
@@ -62,7 +68,7 @@ def photo_path(key: str, db_path) -> Path:
 
 
 def persist_photo(prepared: PreparedMealPhoto, db_path) -> str:
-    """Exclusive create with partial-write cleanup; caller rolls back on DB failure."""
+    """写真は新規作成のみ。書き込み途中のファイルはここで、DB保存失敗時の写真は呼び出し元で削除する。"""
     key = uuid4().hex + '.png'
     target = photo_path(key, db_path)
     target.parent.mkdir(parents=True, exist_ok=True)

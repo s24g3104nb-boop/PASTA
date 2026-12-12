@@ -1,4 +1,4 @@
-"""学習データ管理と非同期CPU学習の画面。測定画面から分離する。"""
+"""管理者が学習データを登録し、バックグラウンドでCPU学習を実行する画面。"""
 from __future__ import annotations
 
 import sqlite3
@@ -25,11 +25,11 @@ def _fields(prefix, products, current=None):
         '製品・銘柄', options, index=options.index(selected_product) if selected_product in options else 0,
         format_func=lambda key: product_names[key], key=f'{prefix}_product')
     if product_names[product_id].startswith('デモ用'):
-        st.warning('この製品は仮のデモ値です。実写の登録前に「パスタデータ」で銘柄・栄養・校正値を登録してください。')
-    actual = st.number_input('電子はかりで測った実測重量（g）', min_value=0.001,
+        st.warning('この製品にはデモ用の値が入っています。実写を登録する前に、設定の「製品・校正」で撮影した製品を登録してください。')
+    actual = st.number_input('はかりで測った乾麺の重さ（g）', min_value=0.001,
                              value=float(current['actual_weight_g']) if current else None,
                              step=0.1, key=f'{prefix}_weight',
-                             help='未入力の写真は登録・学習できません。推定値を正解値にしないでください。')
+                             help='学習の正解値に使います。はかりの表示を入力してください。')
     modes = ['spread', 'bundle_end', 'bundle_side']
     mode = st.selectbox('撮影状態', modes,
                         index=modes.index(current['mode']) if current.get('mode') in modes else 0,
@@ -75,9 +75,9 @@ def render_training_tab(db_path=DEFAULT_DB):
     init_training_db(db_path)
     init_training_manager(db_path)
     st.subheader('AI学習管理')
-    st.caption('ローカル管理者向けです。写真と実測重量を登録し、CPU回帰モデルを別プロセスで学習します。')
-    st.warning('実写真による精度は未検証です。5重量の写真だけで35g・75g等への精度を保証できません。'
-               '公開認証は未実装のため、この管理画面を無認証で外部公開しないでください。')
+    st.caption('乾麺の写真と実測重量を登録し、CPUで回帰モデルを学習します。')
+    st.warning('実写での推定精度は未検証です。5種類の重さで撮った写真だけでは、35 gや75 gなど別の重さでの誤差は分かりません。'
+               'この管理画面はローカルで使ってください。')
     with st.expander('受領パッケージ・重量確認・画像検品', expanded=False):
         render_photo_intake(db_path)
     from pasta_weight_app_v2.learning_readiness import readiness
@@ -101,17 +101,17 @@ def render_training_tab(db_path=DEFAULT_DB):
                 st.error(f'登録できませんでした: {exc}')
     samples = list_samples(db_path)
     real = [row for row in samples if row['source'] == 'real']
-    st.write(f'登録中: {len(samples)}枚 ／ 実写: {len(real)}枚 ／ 合成: {len(samples) - len(real)}枚')
+    st.write(f'登録済み {len(samples)}枚 ／ 実写: {len(real)}枚 ／ 合成: {len(samples) - len(real)}枚')
     st.caption(f"実写の秤量バッチ数: {len({r['batch_id'] for r in real})} ／ "
                f"撮影セッション数: {len({r['session_id'] for r in real})}。実際の分割では同一・近似画像も検査します。")
     _render_samples(samples, products, db_path)
     st.divider()
     st.subheader('学習と実行状況')
-    st.caption('画面の学習は実写のみを使用します。合成画像は精度評価に混ぜません。'
-               '既存の分割と実験を保持し、画面にはval評価を表示します。最終testはCLIで別途実施します。')
+    st.caption('学習と評価には実写を使います。過去の実験とデータの分割は保存されます。'
+               'ここで確認できるのは検証用データ（val）の結果です。最終評価（test）はコマンドラインから実行してください。')
     if len(real) < 5:
-        st.info('学習・val・testの独立グループが不足する可能性があります。'
-                '各モード・製品の訓練に独立3グループ以上・2重量以上と、別の評価写真が必要です。')
+        st.info('撮影方法と製品の組み合わせごとに、学習用に独立したグループを3組以上、実測重量を2種類以上そろえてください。'
+                '検証と最終評価には、学習用と重ならない写真が必要です。')
     alpha = st.number_input('回帰の正則化係数 alpha', min_value=0.001, value=1.0,
                             step=0.1, key='training_alpha', help='調整はvalだけで行い、testを見て選ばないでください。')
     if st.button('CPU学習を開始', key='training_start', disabled=not real):
@@ -137,7 +137,7 @@ def render_training_tab(db_path=DEFAULT_DB):
 
 
 def _render_samples(samples, products, db_path):
-    st.subheader('登録データの一覧・編集・削除')
+    st.subheader('登録した学習データ')
     if not samples:
         st.info('学習データはまだありません。写真と実測重量を登録してください。')
         return
@@ -164,7 +164,7 @@ def _render_samples(samples, products, db_path):
         if update:
             try:
                 update_sample(chosen, changes, db_path=db_path, expected_version=sample['version'])
-                st.success('ラベルを更新しました。既存モデルの実験スナップショットは変更しません。')
+                st.success('ラベルを更新しました。過去の実験では、学習時のラベルを確認できます。')
             except (ValueError, TypeError, OSError, sqlite3.Error) as exc:
                 st.error(f'更新できませんでした: {exc}')
     confirm = st.checkbox('この画像を今後の学習対象から削除する', key=f'training_delete_confirm_{chosen}')
@@ -190,7 +190,7 @@ def _render_models(db_path):
             deactivate_model(db_path)
             st.success('モデルの選択を解除しました。モデルと実験履歴は保持します。')
     else:
-        st.info('有効な学習モデルはありません。OpenCVによる既存の測定は引き続き利用できます。')
+        st.info('学習モデルは未選択です。現在はOpenCVで測定します。')
     if not models:
         st.caption('モデルは学習成功時に保存され、次のアプリ起動時も読み込めます。')
         return
@@ -205,7 +205,7 @@ def _render_models(db_path):
         return
     model = mapping[chosen]
     if model.get('revoked_reason'):
-        st.warning('ラベル訂正で採用を撤回した過去モデルです。この評価は旧ラベルに基づく履歴です。新しい台帳で再学習してください。')
+        st.warning('ラベルを訂正する前のモデルです。表示中の評価には旧ラベルを使っています。新しい台帳で学習し直してください。')
     if st.button('このモデルを測定画面で使用', key='training_activate', disabled=model.get('source') != 'real' or bool(model.get('revoked_reason'))):
         try:
             activate_model(chosen, db_path=db_path)
@@ -222,7 +222,7 @@ def _render_report(report):
     st.caption(report.get('notice', 'val評価。testは別途実施してください。'))
     st.write('データ分割:', report.get('split_counts', {}))
     if report.get('split_group_counts'):st.write('独立グループ数:',report['split_group_counts'])
-    if report.get('comparison'):st.write('共通成功集合での比較:',report['comparison'])
+    if report.get('comparison'):st.write('両方式で推定できた写真の比較',report['comparison'])
     rows = []
     details = []
     for method, label in (('regression', '画像回帰'), ('opencv', 'OpenCV本数検出')):
@@ -236,8 +236,7 @@ def _render_report(report):
                             '絶対誤差g': abs(pred - item['actual_weight_g']) if pred is not None else None,
                             '成功': item.get('success'), '理由': item.get('reason')})
     st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
-    st.caption('MAE/RMSE/MAPEは成功画像について計算します。失敗数・成功率も併せて確認してください。'
-               'この画面の値はval評価であり、未使用実写testでの性能確認に代わるものではありません。')
+    st.caption('MAE/RMSE/MAPEは推定できた写真だけで計算します。各方式の失敗数と成功率も確認してください。')
     if details:
         frame = pd.DataFrame(details)
         st.dataframe(frame, hide_index=True, width='stretch')

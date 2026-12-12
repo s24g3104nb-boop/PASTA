@@ -1,4 +1,4 @@
-"""Shared navigation; admin routes are opt-in and lazily loaded."""
+"""一般画面と管理画面の画面遷移。研究用モジュールは管理画面から必要なときに読み込む。"""
 from pathlib import Path
 import sqlite3
 import sys
@@ -23,7 +23,7 @@ def render_application(*, admin=False):
     if admin:
         def logout():
             st.session_state.clear()
-        st.sidebar.button('管理者ログアウト', on_click=logout)
+        st.sidebar.button('ログアウトする', on_click=logout)
     else:
         if st.session_state.get('capture_source', '').startswith('サンプル'):
             st.session_state.pop('capture_source', None)
@@ -35,8 +35,8 @@ def render_application(*, admin=False):
         init_db()
     except (OSError, sqlite3.Error):
         log_error(RECORDS, '記録データの初期化 失敗')
-        st.error('データを開けませんでした。ほかのアプリで使用中の場合は閉じ、再試行してください。')
-        if st.button('再試行する'):
+        st.error('記録を開けませんでした。少し待ってから、もう一度読み込んでください。')
+        if st.button('もう一度読み込む'):
             st.rerun()
         st.stop()
     base=Path(__file__).resolve().parent
@@ -60,7 +60,7 @@ def render_application(*, admin=False):
 
 
 def _migrate_navigation():
-    # Preserve the destination of sessions opened before the route changed.
+    # 旧版の画面名を引き継いだセッションでも、開いていた記録に戻せるようにする。
     state = st.session_state
     page = state.get('main_nav')
     if page == '履歴':
@@ -81,12 +81,13 @@ def _record_changed():
 
 
 def _render_records():
-    kind = st.selectbox('記録の種類', ['食事日記', '乾麺の測定履歴', COOKING_RECORD],
+    labels = {'食事日記': 'パスタ日記', '乾麺の測定履歴': '乾麺の測定履歴', COOKING_RECORD: '料理の栄養計算'}
+    kind = st.selectbox('記録の種類', list(labels), format_func=labels.__getitem__,
                         key='record_kind', on_change=_record_changed)
     if kind == COOKING_RECORD:
         with st.container(key='records_cooking'):
             render_return_to_meal()
-            st.title('料理・栄養')
+            st.title('料理の栄養計算')
             render_cooking_page()
     elif kind == '乾麺の測定履歴':
         with st.container(key='records_history'):
@@ -102,9 +103,11 @@ def _render_preferences(admin):
     st.selectbox('カラーテーマ', APPEARANCES, index=index,
                  key='appearance', on_change=persist_appearance)
     preview_palettes()
-    with st.expander('スマートフォンの接続・カメラ'):
-        st.write('「写真を撮る」で端末がカメラまたはファイル選択を開きます。'
-                 'カメラを開けない場合は、標準カメラで撮影してから「写真をアップロード」を選んでください。')
+    with st.expander('カメラが開かないとき'):
+        if admin:
+            st.write('端末のカメラで撮影し、測定画面で保存した写真を選んでください。')
+        else:
+            st.write('スマホのカメラで撮ってから、測定画面か日記の「写真をアップロード」で選んでください。')
     if admin:
         with st.expander('撮影・栄養計算のガイド'):
             render_guide()

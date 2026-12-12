@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -91,4 +92,8 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
+    # Windowsのリダイレクト先でも、JSONと日本語の診断をUTF-8で受け取れるようにする。
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding='utf-8')
     raise SystemExit(main())

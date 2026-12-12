@@ -1,4 +1,4 @@
-"""Start only this app, then open its browser after the health check succeeds."""
+"""Pasta Lensを起動し、サーバーの応答を確認してからブラウザを開く。"""
 from pathlib import Path
 import argparse
 import os
@@ -28,8 +28,7 @@ def launch_command(root, lan=False):
 
 def launch_environment(root, source=False):
     env = dict(os.environ)
-    # A checkout keeps the established app/data location. Packs isolate user_data.
-    # Explicitly configured existing data paths are respected in either mode.
+    # 旧ソース版の記録を引き継ぐ。配布版は user_data を使い、明示した保存先を優先する。
     default = root / ('pasta_weight_app_v2/data' if source else 'user_data')
     env.setdefault('PASTA_DATA_DIR', str(default))
     env.setdefault('PASTA_RESEARCH_DATA_DIR', str(Path(env['PASTA_DATA_DIR']) / 'research_collection'))
@@ -37,7 +36,7 @@ def launch_environment(root, source=False):
 
 
 def ensure_port_available():
-    # Do not mistake an older app already on 8501 for this new process.
+    # 以前起動したプロセスの応答を、新しいアプリの起動成功と取り違えないようにする。
     with socket.socket() as sock:
         if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
@@ -45,7 +44,7 @@ def ensure_port_available():
 
 
 def wait_ready(process, timeout=40, *, clock=time.monotonic, sleep=time.sleep, opener=None):
-    # Local health requests should not use a corporate/system HTTP proxy.
+    # PC内で起動したサーバーの応答を確かめるため、システムのHTTPプロキシを通さない。
     opener = opener or urllib.request.build_opener(urllib.request.ProxyHandler({}))
     deadline = clock() + timeout
     while clock() < deadline:
@@ -65,7 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source', action='store_true')
     parser.add_argument('--lan', action='store_true')
-    parser.add_argument('--no-browser', action='store_true', help='Diagnostic/headless execution')
+    parser.add_argument('--no-browser', action='store_true', help='ブラウザを自動で開かずに起動する')
     args = parser.parse_args()
     process = None
     try:
@@ -75,9 +74,10 @@ def main():
         ensure_port_available()
         process = subprocess.Popen(launch_command(root, args.lan), cwd=root, env=launch_environment(root, args.source))
         if not wait_ready(process):
-            print('起動を確認できませんでした。上のメッセージを確認し、再起動してください。')
+            print('Pasta Lensの応答を確認できませんでした。このウィンドウの表示を確認し、起動し直してください。')
             return 1
-        print('Pasta Lensを起動しました: http://localhost:8501', flush=True)
+        print('Pasta Lensを起動しました。 http://localhost:8501')
+        print('終了するときは、この画面で Ctrl+C を押してください。', flush=True)
         if not args.no_browser:
             try:
                 if not webbrowser.open('http://localhost:8501'):

@@ -50,11 +50,11 @@ st.metric('食材数',len(frame))
     assert not at.exception
     at.text_input[0].set_value('トマト')
     for widget,value in zip(at.number_input,[100.,20.,1.,0.,4.]):widget.set_value(value)
-    next(b for b in at.button if b.label=='この食材を保存').click().run()
+    next(b for b in at.button if b.label=='材料に追加する').click().run()
     assert not at.exception and at.metric[0].value=='1'
     at.button(key='test_mobile_edit_0').click().run()
     at.number_input[0].set_value(50.)
-    next(b for b in at.button if b.label=='この食材を保存').click().run()
+    next(b for b in at.button if b.label=='変更を反映する').click().run()
     assert at.session_state['test_mobile_cards'][0]['amount_g']==50
     at.button(key='test_mobile_remove_0').click().run()
     assert at.metric[0].value=='0'

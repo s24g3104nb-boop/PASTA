@@ -4,3 +4,5 @@
 # Preserve printable/reference assets byte-for-byte.
 *.pdf binary
 *.png binary
+# The legacy coefficient checksum is verified against the exact Git contents.
+pasta_weight_app_v2/models/sheetless_reference_v1.json text eol=lf

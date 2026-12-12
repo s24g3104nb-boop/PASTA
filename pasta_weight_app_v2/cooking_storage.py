@@ -77,11 +77,11 @@ def save_cooking_session(*, measurement_id: int, selected_dish: str,
                         recipe_template_id: int | None = None,
                         classifier_status='untrained/manual', db_path=DEFAULT_DB) -> int:
     if confirmed_same_batch is not True:
-        raise ValueError('同一調理バッチの乾麺であることを確認してください。')
+        raise ValueError('この料理に使った乾麺の記録を選び、確認欄にチェックを入れてください。')
     if isinstance(measurement_id, bool) or not isinstance(measurement_id, int):
-        raise ValueError('計測履歴IDを指定してください。')
+        raise ValueError('この料理に使った乾麺の記録を選んでください。')
     if classifier_status not in ('untrained/manual', 'user_confirmed_vision'):
-        raise ValueError('料理名の確認方法が不正です。')
+        raise ValueError('料理名を確認できませんでした。一覧から選び直してください。')
     if selected_dish not in DISH_NAMES:
         raise ValueError('料理名を一覧から選択してください。')
     init_cooking_db(db_path)
@@ -91,15 +91,15 @@ def save_cooking_session(*, measurement_id: int, selected_dish: str,
         existing = con.execute('SELECT id FROM cooking_sessions WHERE measurement_id=?',
                                (measurement_id,)).fetchone()
         if existing is not None:
-            raise ValueError(f'この乾麺履歴は料理ID {existing["id"]} に使用済みです。二重計上を防ぐため新規保存できません。')
+            raise ValueError(f'この乾麺は料理 #{existing["id"]} で使用済みです。別の乾麺の記録を選んでください。')
         row = con.execute('SELECT * FROM measurements WHERE id=?', (measurement_id,)).fetchone()
         if row is None:
-            raise ValueError('指定した乾麺の計測履歴がありません。')
+            raise ValueError('選んだ乾麺の記録がありません。測定履歴を確認し、別の記録を選んでください。')
         snapshot = dry_snapshot(dict(row))
         template = None
         if recipe_template_id is not None:
             if isinstance(recipe_template_id, bool) or not isinstance(recipe_template_id, int):
-                raise ValueError('レシピテンプレートIDが不正です。')
+                raise ValueError('レシピを開けませんでした。一覧から選び直してください。')
             if recipe_template_id < 0:
                 template = standard_recipe(recipe_template_id)
             else:
@@ -107,9 +107,9 @@ def save_cooking_session(*, measurement_id: int, selected_dish: str,
                                     (recipe_template_id,)).fetchone()
                 template = _decode_template(found) if found else None
             if template is None:
-                raise ValueError('選択したレシピテンプレートは存在しません。')
+                raise ValueError('選んだレシピが見つかりません。一覧から選び直してください。')
             if template['selected_dish'] != selected_dish:
-                raise ValueError('テンプレートと料理名が一致しません。料理名に合うテンプレートを選択してください。')
+                raise ValueError('料理名に合うレシピを選び直してください。')
         calculation = calculate_meal(snapshot, ingredients, servings=servings,
                                      consumed_fraction=consumed_fraction,
                                      nutrition_basis='template_estimate' if template else 'confirmed_amounts')
@@ -160,18 +160,18 @@ def save_recipe_template(*, name: str, selected_dish: str, ingredients: list[Ing
                          reference_dry_g: float, default_servings: int, source: str,
                          db_path=DEFAULT_DB) -> int:
     if not isinstance(name, str) or not name.strip():
-        raise ValueError('テンプレート名を入力してください。')
+        raise ValueError('レシピ名を入力してください。')
     if not isinstance(source, str) or not source.strip():
-        raise ValueError('材料・栄養値の出典と分量の前提を入力してください。')
+        raise ValueError('分量と栄養値を何で調べたか入力してください。')
     if selected_dish not in DISH_NAMES:
         raise ValueError('料理名を一覧から選択してください。')
-    weight = nonnegative(reference_dry_g, '基準乾麺g')
+    weight = nonnegative(reference_dry_g, 'レシピの乾麺の重さ')
     if weight <= 0:
-        raise ValueError('基準乾麺gは0より大きい必要があります。')
+        raise ValueError('レシピの乾麺の重さは0 gより大きい値を入力してください。')
     if isinstance(default_servings, bool) or not isinstance(default_servings, int) or default_servings < 1:
         raise ValueError('基準人数は1以上の整数で指定してください。')
     if not ingredients:
-        raise ValueError('テンプレートには材料を1件以上登録してください。')
+        raise ValueError('材料を1つ以上追加してから、レシピを保存してください。')
     payload = [asdict(item.validated()) for item in ingredients]
     init_cooking_db(db_path)
     with _connection(db_path) as con:
@@ -192,7 +192,7 @@ def list_recipe_templates(db_path=DEFAULT_DB) -> list[dict]:
 
 def delete_recipe_template(template_id: int, db_path=DEFAULT_DB):
     if isinstance(template_id, bool) or not isinstance(template_id, int):
-        raise ValueError('テンプレートIDが不正です。')
+        raise ValueError('削除するレシピを選び直してください。')
     init_cooking_db(db_path)
     with _connection(db_path) as con:
         con.execute('DELETE FROM recipe_templates WHERE id=?', (template_id,))

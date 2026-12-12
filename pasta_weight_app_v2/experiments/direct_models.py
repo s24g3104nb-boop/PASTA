@@ -52,7 +52,7 @@ def validate_independent_assignment(records,assignment):
 def run(input_path,output):
     p=Path(input_path);out=Path(output)
     if out.exists():raise FileExistsError('No overwrites')
-    source=json.loads(p.read_text());original=[r for r in source['rows'] if r['transform']=='original']
+    source=json.loads(p.read_text(encoding='utf-8'));original=[r for r in source['rows'] if r['transform']=='original']
     if source['independent_test_images']!=0 or source['supervised_approval']:raise ValueError('Unexpected approval metadata')
     out.mkdir(parents=True);(out/'models').mkdir();fits=[];predictions=[];perturb=[];permutations=[]
     for method in ('hsv_baseline','hsv_lab'):
@@ -87,10 +87,10 @@ def run(input_path,output):
         splitting='NONE: all 15 are one unresolved conservative lineage block',tuning='NONE: fixed parameters; no candidate selected for production',
         feature_sets=FEATURE_SETS,versions=dict(python=platform.python_version(),numpy=np.__version__,sklearn=sklearn.__version__),
         input_sha256=hashlib.sha256(p.read_bytes()).hexdigest(),script_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),fits=fits,predictions=predictions,perturbations=perturb,shuffled_label_fits=permutations,public_result=public_result())
-    (out/'models_report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False))
+    (out/'models_report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2,allow_nan=False), encoding='utf-8')
     for filename,items in [('training_predictions.csv',predictions),('transform_sensitivity.csv',perturb),('shuffled_fits.csv',permutations)]:
         keys=[k for k in items[0] if k!='public_result']
-        with (out/filename).open('w',newline='') as stream:
+        with (out/filename).open('w',newline='',encoding='utf-8') as stream:
             wr=csv.DictWriter(stream,fieldnames=keys,extrasaction='ignore');wr.writeheader();wr.writerows(items)
     return report
 

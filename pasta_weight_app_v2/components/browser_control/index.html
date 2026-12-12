@@ -19,7 +19,7 @@ button:focus-visible { outline:2px solid var(--text,#29352e); outline-offset:2px
 #status { margin:8px 0 2px; }
 </style>
 <div id="capture" hidden>
-  <button type="button" id="camera">📷 写真を撮る</button>
+  <button type="button" id="camera">写真を撮る</button>
   <button type="button" id="upload">写真をアップロード</button>
   <input type="file" id="existing" accept="image/jpeg,image/png,image/webp" hidden>
   <input type="file" id="photo" accept="image/jpeg,image/png,image/webp" capture="environment" hidden>
@@ -75,7 +75,7 @@ function uploadFile(event) {
   input.value = "";
   const id = ++activeRead;
   if (!file.size || file.size > 25*1024*1024) {
-    status.textContent = "25MB以下のJPEG・PNG・WebPを選んでください。";
+    status.textContent = "この写真は読み込めません。25 MB以下のJPEG・PNG・WebPを選んでください。";
     return;
   }
   status.textContent = "写真を読み込んでいます…";
@@ -87,7 +87,7 @@ function uploadFile(event) {
   };
   reader.onerror = () => {
     if (id !== activeRead) return;
-    status.textContent = "写真を読み込めませんでした。撮り直すか、写真をアップロードしてください。";
+    status.textContent = "写真を読み込めませんでした。撮り直すか、別の写真を選んでください。";
   };
   reader.readAsDataURL(file);
 }

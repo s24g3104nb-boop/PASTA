@@ -1,10 +1,11 @@
-"""Photo-first meal diary. Drafts live independently of Streamlit widget lifetime."""
+"""日記の下書きは画面を移動しても同じ接続中に再開できる。"""
 from __future__ import annotations
 
 import calendar
 from copy import deepcopy
 from datetime import date, datetime, time, timedelta, timezone
 from io import BytesIO
+from json import JSONDecodeError
 import sqlite3
 import uuid
 
@@ -15,7 +16,8 @@ from browser_controls import receive_camera_photo
 from photo_preview import render_preview_tools
 from cooking_storage import list_cooking_sessions
 from meal_diary import delete, entries, get, photo_path, save
-from meal_photos import prepare_photo
+from meal_photos import MealPhotoInputError, prepare_photo
+from nutrition_state import PRODUCT_NUTRIENTS, standard_nutrition_used
 from finished_recipe import standard_rows
 from finished_recipe_ui import begin_recipe, render_finished_recipe, show_nutrients
 from pasta_vision import image_to_rgb
@@ -29,8 +31,8 @@ MEAL_TYPES = ['', '朝食', '昼食', '夕食', '間食', 'その他']
 NUTRITION_LABELS = {
     'unknown': '未計算',
     'dry_only': '乾麺分のみ',
-    'confirmed_amounts': '材料・使用量に基づく計算値',
-    'template_estimate': '参考レシピによる概算',
+    'confirmed_amounts': '入力した材料と分量から計算',
+    'template_estimate': 'レシピから計算した目安',
     'validated_image_ai': '検証済み写真AIによる推定',
 }
 
@@ -77,7 +79,7 @@ def start_diary(measurement_id=None, cooking_session_id=None, day=None, confirme
         returning['cooking_session_id'] = cooking_session_id
         if cooking_session_id is not None:
             returning.pop('finished_recipe', None)
-        # Switching a saved calculation must refresh any widgets from the old draft.
+        # 前に選んだ料理の値で、戻ってきた下書きが上書きされるのを防ぐ。
         for field in ('measurement_id', 'cooking_session_id'):
             st.session_state.pop('meal_' + field + '_' + returning['id'], None)
         _activate(returning)
@@ -228,10 +230,12 @@ def _photo(row, db_path, *, preview=False):
                 return
         except (ValueError, OSError):
             log_error(RECORDS, '保存済み食事写真の読み込み 失敗')
-        st.caption('写真を開けませんでした。記録の内容は確認できます。')
+        st.caption('写真を開けませんでした。写真を選び直して保存してください。' if preview
+                   else '写真を開けませんでした。この食事の編集画面で写真を選び直せます。')
+        return
     if not preview:
         st.markdown('<div class="pl-meal-placeholder" role="img" aria-label="料理写真なし">'
-                    '<span aria-hidden="true">🍝</span><small>写真なし</small></div>', unsafe_allow_html=True)
+                    '<small>写真なし</small></div>', unsafe_allow_html=True)
 
 
 def _show_measurement(snapshot):
@@ -242,15 +246,15 @@ def _show_measurement(snapshot):
     actual = snapshot.get('actual_g')
     if estimated is not None:
         if snapshot.get('estimator') == AREA_ESTIMATOR:
-            st.write(f'乾麺の概算重量 {approximate_weight_label(estimated)}')
+            st.write(f'記録した乾麺の重さ {approximate_weight_label(estimated)}（概算）')
         else:
             st.write(f'推定重量 {estimated:g} g')
     if actual is not None:
         st.write(f'実測重量 {actual:g} g')
     else:
-        st.caption('実測重量は未登録です。')
+        st.caption('はかりで測った重さは未登録です。')
     if snapshot.get('source_kind') == 'synthetic' or 'デモ' in str(snapshot.get('product_name', '')):
-        st.warning('この乾麺はデモデータです。実際の食事の測定値ではありません。')
+        st.warning('デモ用の乾麺の記録です。')
 
 
 def _nutrition(row, *, detailed=False):
@@ -264,16 +268,19 @@ def _nutrition(row, *, detailed=False):
     if kcal is None:
         st.caption('栄養：未計算')
         return
-    st.write(f'{kcal:g} kcal · {label}')
+    if status == 'dry_only':
+        st.write(f'乾麺分のみ　{kcal:.1f} kcal')
+    else:
+        st.write(f'食べた分　{kcal:.1f} kcal · {label}')
     if detailed:
         values = [(name, snapshot.get(key)) for name, key in
                   [('たんぱく質', 'protein_g'), ('脂質', 'fat_g'), ('炭水化物', 'carb_g')]]
-        st.caption(' / '.join(f'{name} {value:g} g' for name, value in values if value is not None))
-        source = row.get('nutrition_source')
-        if source:
-            st.caption(source)
+        st.caption(' / '.join(f'{name} {value:.1f} g' for name, value in values if value is not None))
         if status == 'dry_only':
-            st.info('乾麺分だけの栄養です。ソースや具材は含まれません。')
+            if standard_nutrition_used(row.get('measurement_snapshot') or {}):
+                st.caption('一般的な乾麺の成分値で計算した目安です。ソースや具材は含みません。')
+            else:
+                st.caption('ソースや具材は含みません。')
         calculation = snapshot.get('calculation', {})
         recipe = calculation.get('recipe_input')
         if recipe:
@@ -287,8 +294,9 @@ def _nutrition(row, *, detailed=False):
                 for item, origin in zip(calculation['ingredients'], calculation['ingredient_origins']):
                     basis = '標準レシピの参考値' if origin == 'standard_recipe' else '手入力'
                     st.write(f"{item['name']} · {item['amount_g']:g} g · {basis}")
-        if status == 'template_estimate':
-            st.caption('参考重量や標準レシピを含む場合は概算です。')
+        elif row.get('nutrition_source'):
+            with st.expander('計算に使った記録'):
+                st.caption(row['nutrition_source'])
 
 
 def _go_cooking(draft):
@@ -310,7 +318,7 @@ def render_return_to_meal():
             st.session_state.pop('cooking_return_draft_id', None)
             _activate(draft)
             _route_diary()
-        st.button('食事記録の入力に戻る', on_click=back, key='back_to_meal_draft')
+        st.button('日記の下書きに戻る', on_click=back, key='back_to_meal_draft')
 
 
 def _link_options(draft, db_path):
@@ -320,12 +328,12 @@ def _link_options(draft, db_path):
     sessions = [r for r in list_cooking_sessions(db_path) if admin or r['dry_snapshot'].get('source_kind') != 'synthetic']
     measurement_map = {r['id']: r for r in measurements}
     session_map = {r['id']: r for r in sessions}
-    with st.expander('乾麺・栄養の記録を関連付ける（任意）', expanded=bool(draft.get('measurement_id') or draft.get('cooking_session_id'))):
+    with st.expander('保存した乾麺や料理の記録を使う', expanded=bool(draft.get('measurement_id') or draft.get('cooking_session_id'))):
         options = [None] + list(measurement_map)
         if draft['measurement_id'] not in options:
             options.append(draft['measurement_id'])
-        _field(st.selectbox, '乾麺の記録', draft, 'measurement_id', options=options,
-               format_func=lambda ident: '関連付けない' if ident is None else
+        _field(st.selectbox, '乾麺の記録', draft, 'measurement_id', options=options, placeholder='乾麺の記録を選ぶ（任意）',
+               format_func=lambda ident: '選ばない' if ident is None else
                (f"{measurement_map[ident]['product_name']} · {dry_weight_label(measurement_map[ident])} · #{ident}"
                 if ident in measurement_map else f'保存済みの乾麺 #{ident}'))
         chosen = measurement_map.get(draft['measurement_id'])
@@ -337,8 +345,8 @@ def _link_options(draft, db_path):
         if draft['cooking_session_id'] not in options:
             # Keep the user's choice visible until they explicitly resolve a mismatched link.
             options.append(draft['cooking_session_id'])
-        _field(st.selectbox, '保存した料理の栄養計算', draft, 'cooking_session_id', options=options,
-               format_func=lambda ident: 'まだ計算しない' if ident is None else
+        _field(st.selectbox, '保存した料理の栄養計算', draft, 'cooking_session_id', options=options, placeholder='料理の計算結果を選ぶ（任意）',
+               format_func=lambda ident: '選ばない' if ident is None else
                (f"{session_map[ident]['selected_dish']} · 料理 #{ident}" if ident in session_map
                 else f'保存済みの料理 #{ident}'))
         cooking = session_map.get(draft['cooking_session_id'])
@@ -348,12 +356,12 @@ def _link_options(draft, db_path):
             calculation = cooking['calculation']
             st.caption(f"料理全体の乾麺分 {calculation['dry']['kcal']:.1f} kcal + ソース・具材 {calculation['additional']['kcal']:.1f} kcal")
             _nutrition({'nutrition_status': calculation.get('nutrition_basis', 'confirmed_amounts'),
-                        'nutrition_snapshot': calculation['portion'],
-                        'nutrition_source': '保存済み料理の、食べた分として計算した値'}, detailed=True)
+                        'nutrition_snapshot': calculation['portion']}, detailed=True)
         elif chosen:
-            st.caption('保存すると乾麺分のみの栄養が引き継がれます。')
+            st.caption('この食事には乾麺分の栄養だけを記録します。' if all(chosen.get(k) is not None for k in PRODUCT_NUTRIENTS)
+                       else 'この乾麺の栄養は未登録です。重さだけを日記に残せます。')
         else:
-            st.caption('栄養が未計算のままでも保存できます。')
+            st.caption('栄養を計算せずに日記に保存できます。')
         st.button('材料を入力して栄養を計算する', key='meal_open_cooking',
                   on_click=_go_cooking, args=(draft,), width='stretch')
 
@@ -374,11 +382,11 @@ def _draft_selector(*, exclude=None):
 
 def _render_meal_photo(draft, db_path):
     upload_key = f"meal_photo_{draft['id']}_{draft.get('upload_generation', 0)}"
-    st.caption('料理全体とソースの色が分かるように、明るい場所で撮影してください。写真は任意です。')
+    st.caption('明るい場所で、料理全体とソースの色が写るように撮ります。')
     camera_photo = receive_camera_photo(upload_key + '_camera', camera_colors())
     if camera_photo is not None:
         _set_uploaded_photo(draft, upload_key + '_camera', camera_photo)
-    with st.expander('写真ボタンが開かないとき', expanded=st.session_state.get('_app_admin', False)):
+    with st.expander('カメラや写真の選択画面が開かないとき', expanded=st.session_state.get('_app_admin', False)):
         st.file_uploader('別の方法で写真を選ぶ', type=['jpg', 'jpeg', 'png', 'webp'], key=upload_key,
                          on_change=_upload_changed, args=(draft['id'], upload_key))
     valid_photo = True
@@ -392,6 +400,9 @@ def _render_meal_photo(draft, db_path):
             with st.container(key='meal_photo_preview'):
                 st.image(rgb, width='stretch')
             render_preview_tools(rgb, upload_key + '_preview')
+        except MealPhotoInputError as exc:
+            valid_photo = False
+            st.error(str(exc))
         except (ValueError, OSError):
             valid_photo = False
             st.error('写真を読み込めませんでした。JPEG・PNG・WebPの写真を選び直してください。')
@@ -408,8 +419,7 @@ def _render_meal_dish(rgb, draft, db_path):
     from dish_vision_ui import render_dish_choice
 
     recipe = draft.get('finished_recipe')
-    # A photo can populate a fresh template. Keep saved or changed ingredient
-    # lists available until the user explicitly applies a different recipe.
+    # 編集済みの分量は、利用者が別のレシピを選ぶまで保持する。
     can_apply_photo = rgb is not None and not draft['edit'] and draft['cooking_session_id'] is None and (
         not recipe or (not recipe['ingredients_confirmed'] and recipe['consumed_percent'] == 100
                        and recipe['ingredients'] == standard_rows(recipe['dish'], draft['recipe_weight'])))
@@ -432,15 +442,15 @@ def _render_meal_dish(rgb, draft, db_path):
                     _apply_finished_recipe(draft, selected_dish, measurements, keep_custom_name=True)
                 else:
                     if recipe:
-                        st.caption('レシピを切り替えると、材料と分量が新しい参考値になります。')
-                    st.button('選んだ料理の標準レシピを使う', key='meal_use_recipe', width='stretch',
+                        st.caption('レシピを変更すると、入力した材料と分量が置き換わります。')
+                    st.button('このレシピを使う', key='meal_use_recipe', width='stretch',
                               on_click=_apply_finished_recipe, args=(draft, selected_dish, measurements))
             error = draft.pop('recipe_apply_error', None)
             if error:
                 st.warning(error)
         except (sqlite3.Error, OSError, ValueError):
             valid = False
-            st.warning('乾麺の記録を開けませんでした。')
+            st.warning('乾麺の記録を開けませんでした。日記の一覧に戻り、下書きを開き直してください。')
     _field(st.text_input, '料理名', draft, 'dish_name', placeholder='例：トマトのパスタ', max_chars=120)
     return measurements, valid
 
@@ -454,7 +464,7 @@ def _render_meal_nutrition(draft, db_path, measurements, valid_measurements):
         except ValueError as exc:
             st.warning(str(exc))
             return False
-    st.caption('標準レシピを選ぶと、材料と分量が入ります。')
+    st.caption('栄養を計算するには、標準レシピを選ぶか、保存した記録を使ってください。')
     try:
         _link_options(draft, db_path)
     except (sqlite3.Error, OSError, ValueError):
@@ -474,10 +484,10 @@ def _render_meal_save(draft, db_path, valid_photo, valid_recipe):
     _field(st.checkbox, '食べた時刻も記録する', draft, 'time_known')
     if draft['time_known']:
         _field(st.time_input, '食べた時刻（日本時間）', draft, 'eaten_time')
-    with st.expander('食事の区分・ひとこと（任意）'):
-        _field(st.selectbox, '食事の区分（任意）', draft, 'meal_type', options=MEAL_TYPES,
+    with st.expander('食事の区分とメモ（任意）'):
+        _field(st.selectbox, '食事の区分', draft, 'meal_type', options=MEAL_TYPES,
                format_func=lambda value: value or '指定しない')
-        _field(st.text_area, 'ひとこと（任意）', draft, 'memo', max_chars=2000)
+        _field(st.text_area, 'メモ', draft, 'memo', max_chars=2000)
     dish_name = draft['dish_name'].strip()
     meal_time = draft['eaten_time'] if draft['time_known'] else None
     has_photo = draft['photo_bytes'] is not None or (draft['photo'] and not draft['remove_photo'])
@@ -486,13 +496,13 @@ def _render_meal_save(draft, db_path, valid_photo, valid_recipe):
         st.text(dish_name or '料理名を入力してください。')
         photo_status = '写真あり' if has_photo else '写真なし'
         st.caption(f"{_meal_date_label(draft['eaten_date'], meal_time)} · {photo_status}")
-    if st.button('食事記録を保存', key='meal_save', type='primary', width='stretch',
+    if st.button('日記に保存する', key='meal_save', type='primary', width='stretch',
                  disabled=not (dish_name and draft['eaten_date'] and valid_photo and valid_recipe)):
         try:
             recipe = draft.get('finished_recipe')
             if draft.get('original_recipe') == recipe and draft.get('original_measurement_id') == draft['measurement_id']:
                 recipe = None
-            with st.spinner('食事記録を保存しています…'):
+            with st.spinner('日記に保存しています…'):
                 saved = save(draft['id'], draft['eaten_date'], meal_time,
                              dish_name, draft['memo'], draft['photo_bytes'], db_path,
                              meal_type=draft['meal_type'], measurement_id=draft['measurement_id'],
@@ -501,15 +511,16 @@ def _render_meal_save(draft, db_path, valid_photo, valid_recipe):
                              finished_recipe=recipe)
             draft['saved'] = True
             draft['expected_updated_at'] = saved['updated_at']
-            st.session_state.diary_notice = '食事記録を保存しました。'
+            st.session_state.diary_notice = '日記に保存しました。'
             st.session_state.diary_detail_id = saved['id']
             st.session_state.diary_screen = 'detail'
-            # Keep the exact submission id as a receipt; a new id requires an explicit new action.
             st.rerun()
+        except JSONDecodeError:
+            st.error('選んだ記録を読み込めませんでした。使う乾麺や料理の記録を選び直してください。')
         except ValueError as exc:
             st.error(str(exc))
         except (sqlite3.Error, OSError):
-            st.error('保存できませんでした。入力内容は残っています。保存先の空き容量や接続を確認し、もう一度保存してください。')
+            st.error('日記に保存できませんでした。下書きは残っています。もう一度「日記に保存する」を押してください。')
 
 
 def _render_editor(db_path):
@@ -517,34 +528,34 @@ def _render_editor(db_path):
     if not draft:
         _activate(_new_draft())
         draft = _drafts()[st.session_state.diary_active_draft]
-    st.button('記録一覧へ戻る', key='meal_editor_back', on_click=_show_list)
-    st.subheader('食事記録を編集' if draft['edit'] else '完成料理を記録')
+    st.button('日記の一覧に戻る', key='meal_editor_back', on_click=_show_list)
+    st.subheader('食事の記録を編集する' if draft['edit'] else '食事を記録する')
     _draft_selector(exclude=draft['id'])
     if draft['saved']:
-        st.success('食事記録を保存しました。')
+        st.success('日記に保存しました。')
         st.button('保存した記録を見る', key='meal_view_saved', type='primary',
                   on_click=open_diary_entry, args=(draft['id'],), width='stretch')
         st.button('別の食事を記録する', key='meal_start_another', on_click=start_diary, width='stretch')
         return
     with st.container(border=True, key='meal_step_photo'):
-        st.subheader('STEP 1 · 料理の写真')
+        st.subheader('料理の写真（任意）')
         rgb, valid_photo = _render_meal_photo(draft, db_path)
     with st.container(border=True, key='meal_step_dish'):
-        st.subheader('STEP 2 · 料理名を確認')
+        st.subheader('料理名とレシピ')
         measurements, valid_measurements = _render_meal_dish(rgb, draft, db_path)
     with st.container(border=True, key='meal_step_nutrition'):
-        st.subheader('STEP 3 · 材料と栄養を確認')
+        st.subheader('材料と栄養')
         valid_recipe = _render_meal_nutrition(draft, db_path, measurements, valid_measurements)
     with st.container(border=True, key='meal_step_save'):
-        st.subheader('STEP 4 · 食事日記に保存')
+        st.subheader('食べた日時')
         _render_meal_save(draft, db_path, valid_photo, valid_recipe)
 
 
 def _render_detail(rows, db_path):
     row = next((r for r in rows if r['id'] == st.session_state.get('diary_detail_id')), None)
-    st.button('記録一覧へ戻る', key='meal_detail_back', on_click=_show_list)
+    st.button('日記の一覧に戻る', key='meal_detail_back', on_click=_show_list)
     if row is None:
-        st.info('この食事記録は見つからないか、削除されています。')
+        st.info('この記録が見つかりません。日記の一覧から選び直してください。')
         return
     notice = st.session_state.pop('diary_notice', None)
     if notice:
@@ -552,7 +563,7 @@ def _render_detail(rows, db_path):
     with st.container(border=True, key='diary_detail'):
         _photo(row, db_path)
         st.subheader(row['dish_name'])
-        st.write(row['eaten_date'] + (' ' + row['eaten_time'][:5] if row['eaten_time'] else '') + '（日本時間）')
+        st.write(row['eaten_date'] + (' ' + row['eaten_time'][:5] + '（日本時間）' if row['eaten_time'] else ''))
         if row.get('meal_type'):
             st.caption(row['meal_type'])
         if row['memo']:
@@ -568,12 +579,12 @@ def _render_detail(rows, db_path):
     st.button('別の食事を記録する', key='meal_detail_new', on_click=start_diary, width='stretch')
     with st.expander('この記録を削除する', expanded=bool(st.session_state.get('meal_delete_confirm_' + row['id'], False))):
         confirmed = st.checkbox('この食事記録を一覧から削除する', key='meal_delete_confirm_' + row['id'])
-        st.caption('関連する乾麺の測定履歴や栄養計算は削除しません。')
-        if st.button('削除を確定', key='meal_delete', disabled=not confirmed):
+        st.caption('乾麺の測定履歴と料理の栄養計算は残ります。')
+        if st.button('日記から削除する', key='meal_delete', disabled=not confirmed):
             try:
                 delete(row['id'], db_path, expected_updated_at=row['updated_at'])
                 _drafts().pop(row['id'], None)
-                st.session_state.diary_notice = '食事記録を削除しました。'
+                st.session_state.diary_notice = '日記から削除しました。'
                 _show_list()
                 st.rerun()
             except ValueError as exc:
@@ -612,7 +623,7 @@ def _calendar(rows):
         right.button('次の月', key='diary_next_month', on_click=_shift_month, args=(1,), width='stretch')
         st.date_input('表示する月', value=month, key='diary_month', format='YYYY/MM/DD',
                       on_change=_month_changed, min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
-        st.caption(f'{month.year}年{month.month}月 · 印がある日は食事の記録があります。')
+        st.caption(f'{month.year}年{month.month}月　• は食事を記録した日です。')
         for column, weekday in zip(st.columns(7), ['月', '火', '水', '木', '金', '土', '日']):
             column.markdown(f'**{weekday}**')
         counts = {}
@@ -641,7 +652,7 @@ def _render_list(rows, db_path):
     notice = st.session_state.pop('diary_notice', None)
     if notice:
         st.success(notice)
-    st.button('食べたパスタを記録する', key='diary_add', type='primary', width='stretch', on_click=start_diary)
+    st.button('食事を記録する', key='diary_add', type='primary', width='stretch', on_click=start_diary)
     _draft_selector()
     st.session_state.setdefault('diary_view', st.session_state.get('diary_list_view', '写真付き一覧'))
     view = st.radio('記録の表示', ['写真付き一覧', 'カレンダー'], key='diary_view', horizontal=True,
@@ -655,25 +666,30 @@ def _render_list(rows, db_path):
                   on_change=_filter_changed, args=('query',))
     with st.expander('期間で絞り込む', expanded=bool(filters['start'] > oldest or filters['end'] < newest)):
         columns = st.columns(2)
-        columns[0].date_input('期間の開始', value=filters['start'], key='diary_filter_start',
+        columns[0].date_input('開始日', value=filters['start'], key='diary_filter_start',
                               on_change=_filter_changed, args=('start',), min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
-        columns[1].date_input('期間の終了', value=filters['end'], key='diary_filter_end',
+        columns[1].date_input('終了日', value=filters['end'], key='diary_filter_end',
                               on_change=_filter_changed, args=('end',), min_value=date(1900, 1, 1), max_value=date(2100, 12, 31))
-        if st.button('検索条件をリセット', key='diary_reset_filters'):
+        if st.button('絞り込みを解除する', key='diary_reset_filters'):
             st.session_state.diary_filters = {'query': '', 'start': min(oldest, now), 'end': max(newest, now)}
             for key in ('query', 'start', 'end'):
                 st.session_state.pop('diary_filter_' + key, None)
             st.rerun()
     if filters['start'] > filters['end']:
-        st.warning('期間の終了を、開始と同じ日か後の日にしてください。')
+        st.warning('終了日には、開始日と同じ日か、それより後の日を選んでください。')
         return
     shown = [r for r in rows if filters['start'].isoformat() <= r['eaten_date'] <= filters['end'].isoformat()
              and filters['query'].strip().casefold() in r['dish_name'].casefold()
              and (selected is None or r['eaten_date'] == selected.isoformat())]
-    st.caption(f'{len(shown)}件の食事記録')
-    if not shown:
-        st.info('この条件の食事記録はありません。別の日付・料理名で探すか、新しく記録できます。')
-    # Page size bounds image loading on long diaries while preserving chronological order.
+    if shown:
+        st.caption(f'食事の記録 {len(shown)}件')
+    elif not rows:
+        st.info('最初の食事を記録すると、ここに表示されます。')
+    elif selected and not any(r['eaten_date'] == selected.isoformat() for r in rows):
+        st.info('この日の記録はまだありません。')
+    else:
+        st.info('該当する記録は0件です。料理名や期間を変えてみてください。')
+    # 写真を一度に読み込みすぎないよう、日付順に12件ずつ表示する。
     pages = max(1, (len(shown) + 11) // 12)
     page = st.selectbox('表示ページ', range(1, pages + 1), key='diary_list_page') if pages > 1 else 1
     with st.container(key='diary_list'):
@@ -693,7 +709,7 @@ def render_diary(db_path=DEFAULT_DB):
     try:
         rows = [row for row in entries(db_path) if st.session_state.get('_app_admin') or row['source_kind'] != 'synthetic']
     except (sqlite3.Error, OSError, ValueError):
-        st.error('記録を読み込めませんでした。保存先を確認して、もう一度お試しください。入力途中の内容は保持しています。')
+        st.error('日記を読み込めませんでした。下書きは残っています。「もう一度読み込む」を押してください。')
         if st.button('もう一度読み込む', key='diary_retry'):
             st.rerun()
         return

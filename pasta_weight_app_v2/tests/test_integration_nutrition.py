@@ -78,7 +78,7 @@ render_weight_result(weight=50,product=dict(id=2,name='栄養未登録',g_per_st
     script=script.replace('DB_PATH',repr(str(db)))
     at=AppTest.from_string(script).run()
     assert not at.exception
-    assert any('未計算' in item.value for item in at.info)
+    assert any('栄養情報がありません' in item.value for item in at.info)
     assert not any('kcal' in item.value for item in at.metric)
     at.button(key='measurement_save').click().run()
     assert not at.exception and list_measurements(db)[0]['kcal'] is None

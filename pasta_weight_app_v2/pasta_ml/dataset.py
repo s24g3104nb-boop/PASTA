@@ -98,7 +98,8 @@ def load_dataset(csv_path, image_root=None):
                     if not np.isfinite(count) or count <= 0 or not count.is_integer():
                         raise ValueError('本数は正の整数です')
                 relative = Path(values['image_path'])
-                if relative.is_absolute() or '..' in relative.parts or '\\' in values['image_path'] or ':' in values['image_path']:
+                # Windowsでもドライブ名のない /path を相対パスとして受け付けない。
+                if relative.anchor or '..' in relative.parts or '\\' in values['image_path'] or ':' in values['image_path']:
                     raise ValueError('画像パスは画像ルート内の相対パスで指定してください')
                 path = (root / relative).resolve()
                 if not path.is_relative_to(root):

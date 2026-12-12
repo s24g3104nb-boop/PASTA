@@ -25,9 +25,8 @@ MARKER_MESSAGES = {
 def render_capture_preflight():
     st.subheader('A4基準の試し撮り')
     render_sheet_guide()
-    st.markdown('まず、約55cmの真上から**シートだけ**を1枚撮ります。次に、'
-                '**密集した200g前後の束**を置き、約35cmの真上から1枚撮ります。'
-                '余裕があれば同じ束を約55cm・真上から15度傾けてもう1枚撮ります。')
+    st.write('シートだけの写真を真上55 cmから撮ります。次に200 g前後の束をまとめて置き、真上35 cmから撮ります。'
+             '角度を変えて比較する場合は、同じ束を距離55 cm、真上から15度傾けた位置で撮ってください。')
     st.caption('距離はレンズから紙面中央までです。光沢トレーで反射が出る場合は、光源を拡散するか反射の少ない無地の台を使ってください。')
     st.download_button('6試料・20枚の撮影台帳をダウンロード', pilot_template_csv().encode('utf-8-sig'),
                        file_name='pasta_a4_pilot_20.csv', mime='text/csv', key='preflight_plan', on_click='ignore')

@@ -1,4 +1,4 @@
-"""Standard-recipe editing in the existing meal diary draft."""
+"""日記の下書きで、標準レシピの分量と食べた割合を編集する。"""
 from copy import deepcopy
 
 import streamlit as st
@@ -33,6 +33,7 @@ def show_nutrients(label, values):
 
 def _sync_reference_rows(recipe, before, weight):
     if before != weight:
+        # 乾麺の量に合わせて更新するのは、利用者がまだ編集していない標準の材料だけ。
         previous = standard_rows(recipe['dish'], before)
         updated = standard_rows(recipe['dish'], weight)
         recipe['ingredients'][:] = [updated[previous.index(row)] if row in previous else row
@@ -41,7 +42,7 @@ def _sync_reference_rows(recipe, before, weight):
 
 def _dry_option(ident, measurements):
     if ident is None:
-        return '標準レシピの参考重量を入力'
+        return '参考重量を入力する'
     measurement = measurements.get(ident)
     if measurement is None:
         return f'保存済みの乾麺 #{ident}'
@@ -52,12 +53,15 @@ def render_finished_recipe(draft, measurements):
     recipe = draft['finished_recipe']
     key = f"finished_{draft['id']}_{draft.get('recipe_revision', 0)}"
     with st.container(key='finished_recipe_editor'):
-        st.caption(f"{recipe['dish']}の標準レシピです。材料と分量は変更できます。")
+        if draft.get('dish_name') and draft['dish_name'] != recipe['dish']:
+            st.caption(f"料理名を変えても、計算には{recipe['dish']}の標準レシピを使います。材料と分量を確認してください。")
+        else:
+            st.caption(f"{recipe['dish']}の標準レシピです。使った材料と分量に合わせて編集してください。")
         selected = draft.get('measurement_id')
         options = [None, *measurements]
         if selected not in options:
             options.append(selected)
-        st.selectbox('計算に使う乾麺', options, index=options.index(selected), key=key+'_dry',
+        st.selectbox('計算に使う乾麺', options, index=options.index(selected), key=key+'_dry', placeholder='参考重量を入力する',
                      format_func=lambda ident: _dry_option(ident, measurements))
         draft['measurement_id'] = st.session_state[key+'_dry']
         measurement = measurements.get(draft['measurement_id'])
@@ -65,8 +69,7 @@ def render_finished_recipe(draft, measurements):
             recipe['reference_dry_g'] = st.number_input(
                 '乾麺の参考重量（g）', min_value=0.1, value=recipe['reference_dry_g'] or REFERENCE_DRY_G,
                 step=1.0, key=key+'_reference')
-            st.caption(f'初期値の{REFERENCE_DRY_G:g} gは標準レシピの目安です。'
-                       '実測値やAI推定値ではありません。')
+            st.caption(f'{REFERENCE_DRY_G:g} gは標準レシピで使う乾麺の目安です。使った量が分かれば入力してください。')
         elif measurement is None:
             st.error('乾麺の記録を開けません。参考重量か、別の記録を選んでください。')
             return False
@@ -81,7 +84,6 @@ def render_finished_recipe(draft, measurements):
         before = draft.get('recipe_weight', weight)
         _sync_reference_rows(recipe, before, weight)
         draft['recipe_weight'] = weight
-        # Keep the edit buttons reachable during a reference-weight update.
         render_ingredients(standard_rows(recipe['dish'], weight), key+'_ingredients',
                            rows=recipe['ingredients'])
         if draft.get('recipe_confirmed_basis') != (draft['measurement_id'], weight, recipe['ingredients']):
@@ -98,6 +100,8 @@ def render_finished_recipe(draft, measurements):
             st.error(str(exc))
             return False
         with st.container(key='finished_nutrition_comparison'):
+            if result['nutrition_basis'] == 'template_estimate':
+                st.caption('カロリーと栄養素は、乾麺の重さと材料の分量から計算した目安です。')
             total, portion = st.columns(2)
             with total, st.container(border=True, key='finished_nutrition_total'):
                 show_nutrients('料理全体', result['total'])

@@ -69,8 +69,8 @@ st.session_state['_app_admin'] = True
 render_history()
 """).run(timeout=20)
 assert not at.exception, [item.message for item in at.exception]
-assert any('修正した概算です。写真の推定は約55.2 g' in item.value for item in at.caption)
-assert any('元の推定と実測の差 14.3 g' in item.value for item in at.markdown)
+assert any('記録時に重さを修正しました。編集前の推定は約55.2 g' in item.value for item in at.caption)
+assert any('編集前の推定と実測の差 14.3 g' in item.value for item in at.markdown)
 assert at.metric[0].value == '8.15 g'
 '''
     env = dict(os.environ, PASTA_DATA_DIR=str(tmp_path / 'isolated_data'))

@@ -1,4 +1,4 @@
-"""Start independently on loopback. Authenticate before importing storage/UI."""
+"""管理者専用の起動ファイル。ローカル接続と認証を確認してから保存先を読み込む。"""
 import streamlit as st
 from admin_access import configure_admin
 

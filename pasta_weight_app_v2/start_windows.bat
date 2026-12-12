@@ -1,10 +1,10 @@
 @echo off
-chcp 65001 >nul
-setlocal
-if not exist "%~dp0..\start_windows.bat" (
- echo 上位フォルダの起動ファイルがありません。最新版ZIPをすべて展開してください。
+setlocal EnableExtensions DisableDelayedExpansion
+cd /d "%~dp0" || exit /b 1
+if not exist "..\start_windows.bat" (
+ echo Missing ..\start_windows.bat. Extract the entire ZIP and try again.
  pause
  exit /b 1
 )
-call "%~dp0..\start_windows.bat"
+call "..\start_windows.bat"
 exit /b %errorlevel%

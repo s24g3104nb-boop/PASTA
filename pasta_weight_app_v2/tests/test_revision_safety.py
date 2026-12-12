@@ -76,7 +76,7 @@ def test_corrected_sample_keeps_explicit_quarantine_restore_pointer(revision):
     with sqlite3.connect(db) as con:
         con.execute('UPDATE photo_intake SET training_sample_id=? WHERE id=2',(sample_id,))
     rows=read_manifest(manifest);rows[1]['nominal_weight_g']='35'
-    with manifest.open('w',newline='') as f:
+    with manifest.open('w',newline='',encoding='utf-8') as f:
         writer=csv.DictWriter(f,fieldnames=rows[0]);writer.writeheader();writer.writerows(rows)
     plan=revision_plan(root,old,manifest,db)
     assert [c['image_id'] for c in plan['changes'] if c['changed'] and not c['preserve_runtime']]==['IMG_1001']
@@ -115,7 +115,7 @@ def test_revised_photo_can_be_readopted_after_group_and_qc_confirmation(revision
                 source_variant='preview',db_path=db)
     sample_id=promote_photo(2,db)
     records=read_manifest(manifest);records[1]['nominal_weight_g']='35'
-    with manifest.open('w',newline='') as f:
+    with manifest.open('w',newline='',encoding='utf-8') as f:
         writer=csv.DictWriter(f,fieldnames=records[0]);writer.writeheader();writer.writerows(records)
     plan=revision_plan(root,old,manifest,db)
     apply_revision(root,old,manifest,plan['plan_sha256'],db)

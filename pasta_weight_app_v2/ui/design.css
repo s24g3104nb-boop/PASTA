@@ -11,7 +11,6 @@ h1 {font-size:2.2rem!important;} h2 {font-size:1.65rem!important;} h3 {font-size
 p,label,li {line-height:1.65;} [data-testid="stCaptionContainer"] {color:var(--pl-muted);}
 .pl-brand {display:flex;align-items:center;gap:10px;font-size:19px;font-weight:750;letter-spacing:-.6px;margin-bottom:24px;}
 .pl-brand span:first-child {background:var(--pl-green);color:white;border-radius:12px;width:36px;height:36px;display:grid;place-items:center;}
-.pl-brand small {margin-left:auto;font-size:11px;letter-spacing:.08em;color:var(--pl-muted);font-weight:500;}
 .pl-empty {background:var(--pl-card);border:1px solid var(--pl-line);border-radius:var(--pl-radius);padding:28px;text-align:center;color:var(--pl-muted);}
 .pl-empty strong {display:block;color:var(--pl-text);font-size:17px;margin:8px 0;}
 [data-testid="stVerticalBlockBorderWrapper"]>div {border-color:var(--pl-line)!important;border-radius:var(--pl-radius)!important;}
@@ -54,7 +53,7 @@ background:var(--pl-card);border:1px solid var(--pl-line);border-radius:24px;pad
 .pl-empty {animation:pl-enter .25s ease-out;}
 @media(max-width:640px) {
  .block-container {padding:1.3rem 1rem calc(110px + env(safe-area-inset-bottom));}
- .pl-brand {margin-top:12px;margin-bottom:20px;} .pl-brand small{font-size:10px;}
+ .pl-brand {margin-top:12px;margin-bottom:20px;}
  .st-key-main_nav {bottom:0;left:0;transform:none;width:100%;border-radius:22px 22px 0 0;padding:8px 12px calc(8px + env(safe-area-inset-bottom));}
  [data-testid="stMetricValue"]{font-size:1.7rem;}
  .st-key-capture_actions [data-testid="stHorizontalBlock"] {flex-wrap:nowrap;}
@@ -85,11 +84,11 @@ background:var(--pl-card);border:1px solid var(--pl-line);border-radius:24px;pad
  .stApp input,.stApp textarea {scroll-margin-block:120px;}
  [data-testid="stAppViewContainer"] {min-height:100dvh;}
 }
-/* Calendar remains seven columns on phone widths. */
+/* 7列を保ち、狭い画面でも2桁の日付と食事の印を一緒に表示する。 */
 .st-key-diary_calendar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7)) {flex-wrap:nowrap;gap:3px;}
 .st-key-diary_calendar [data-testid="stHorizontalBlock"]:has(> [data-testid="stColumn"]:nth-child(7)) > [data-testid="stColumn"] {min-width:0!important;flex:1!important;width:calc(100% / 7)!important;}
-.st-key-diary_calendar button {padding:3px;min-height:44px;border-radius:10px;}
-.st-key-diary_calendar button p {font-size:12px;white-space:nowrap;}
+.st-key-diary_calendar [class*="st-key-diary_day_"] button {padding-inline:3px;border-radius:10px;}
+.st-key-diary_calendar [class*="st-key-diary_day_"] button p {font-size:13px;white-space:nowrap;}
 .pl-meal-placeholder {background:var(--pl-sage);color:var(--pl-muted);border-radius:20px;min-height:110px;display:grid;place-items:center;text-align:center;padding:20px;}
 .st-key-diary_list [data-testid="stImage"] img {max-height:280px;object-fit:cover;}
 
@@ -104,7 +103,6 @@ h1,h2,h3 {overflow-wrap:anywhere;letter-spacing:-.02em;}
 .stApp p,.stApp label {overflow-wrap:anywhere;}
 a {color:var(--pl-green);text-underline-offset:3px;}
 .pl-brand span:first-child {color:var(--pl-bg);}
-.pl-brand small {font-size:12px;letter-spacing:.02em;}
 .stButton button,.stFormSubmitButton button,.stDownloadButton button {min-height:48px;border-radius:var(--pl-control-radius);padding:.65rem 1rem;white-space:normal;}
 .stButton button:not(:disabled):hover,.stDownloadButton button:not(:disabled):hover {border-color:var(--pl-green);box-shadow:0 0 0 1px var(--pl-green);}
 .stButton button:disabled {opacity:.55;cursor:not-allowed;}
@@ -127,7 +125,6 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="combobox"
 [data-testid="stFileUploader"] button {min-height:44px;}
 @media(max-width:640px) {
  .block-container {padding-inline:16px;padding-bottom:calc(140px + env(safe-area-inset-bottom));}
- .pl-brand small {display:none;}
  .st-key-main_nav {bottom:0;}
  .st-key-nutrition_cards [data-testid="stMetricValue"] {font-size:clamp(1rem,5vw,1.4rem);}
  .st-key-nutrition_cards [data-testid="stMetric"] {padding:12px 4px;}
@@ -214,6 +211,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,[role="combobox"
  .st-key-home_shortcuts button {padding-inline:.5rem;}
  .st-key-meal_photo_preview [data-testid="stImage"] img,
  .st-key-meal_step_photo [data-testid="stCameraInput"] video {max-height:min(56vh,400px);}
+}
+
+@media(max-width:380px) {
+ .st-key-home_shortcuts [data-testid="stHorizontalBlock"] {flex-direction:column;}
+ .st-key-home_shortcuts [data-testid="stColumn"] {flex:auto!important;width:100%!important;}
 }
 
 /* Public app chrome and accessible photo guidance. */

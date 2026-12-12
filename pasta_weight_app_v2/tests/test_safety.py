@@ -54,8 +54,8 @@ def test_detector_invalid_parameters_and_empty_image():
 
 
 def test_quality_gate_for_dark_overexposed_small_and_normal_sample(tmp_path):
-    assert any('暗すぎ' in s for s in image_quality_warnings(np.zeros((100, 100, 3), dtype=np.uint8)))
-    assert any('白飛び' in s for s in image_quality_warnings(np.full((100, 100, 3), 255, dtype=np.uint8)))
+    assert any('写真が暗く' in s for s in image_quality_warnings(np.zeros((100, 100, 3), dtype=np.uint8)))
+    assert any('写真が白く' in s for s in image_quality_warnings(np.full((100, 100, 3), 255, dtype=np.uint8)))
     assert any('小さすぎ' in s for s in image_quality_warnings(np.zeros((32, 32, 3), dtype=np.uint8)))
     from generate_demo import generate_images
     generate_images(tmp_path)

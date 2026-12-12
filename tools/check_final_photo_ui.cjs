@@ -15,7 +15,7 @@ const photo = path.join(root, 'pasta_weight_app_v2/sample_images/demo_spread_12.
 const python = process.env.PASTA_PYTHON || path.join(root, '.venv/bin/python');
 const server = spawn(python, ['-m', 'streamlit', 'run', 'pasta_weight_app_v2/app.py',
   '--server.address', host, '--server.port', port,
-  '--server.headless', 'true', '--browser.gatherUsageStats', 'false'], {
+  '--server.headless', 'true', '--browser.gatherUsageStats', 'false', '--server.fileWatcherType','none'], {
   cwd: root, env: {...process.env, PASTA_DATA_DIR: isolated},
   stdio: ['ignore', fs.openSync(path.join(isolated, 'server.log'), 'a'), 'inherit'],
 });
@@ -37,8 +37,8 @@ async function waitForApp() {
 async function validatePhotoPaths(page, label) {
   await page.goto(url);
   if (host !== '127.0.0.1') assert.equal(await page.evaluate(() => isSecureContext), false);
-  await page.getByRole('button', exact('乾麺を測定')).click();
-  await page.getByRole('heading', exact('真上から撮影してください')).waitFor();
+  await page.getByRole('button', exact('パスタの重さを測る')).click();
+  await page.getByRole('heading', exact('パスタは真上から撮る')).waitFor();
   if (label === 'iPhone-sized') {
     await photoFrame(page).getByRole('button', {name: '写真を撮る'}).waitFor();
     await page.screenshot({path:path.join(isolated, 'phone-capture.png'), fullPage:true});
@@ -49,31 +49,32 @@ async function validatePhotoPaths(page, label) {
   await photoFrame(page).getByRole('button', {name: '写真を撮る'}).click();
   const chooser = await chooserReady;
   await chooser.setFiles(photo);
-  await page.getByText(/補正込みの概算/).waitFor();
-  const estimate = await page.getByRole('spinbutton', exact('栄養計算に使う概算重量（g）')).inputValue();
+  await page.getByText(/暫定補正として20 gを加え/).waitFor();
+  const estimate = await page.getByRole('spinbutton', exact('栄養計算に使う重さ（g）')).inputValue();
   assert.ok(Number(estimate) > 20);
-  await page.getByRole('button', exact('もう一度撮影')).click();
+  await page.getByRole('button', exact('別の写真で測る')).click();
   const uploadReady = page.waitForEvent('filechooser');
   await photoFrame(page).getByRole('button', exact('写真をアップロード')).click();
   await (await uploadReady).setFiles(photo);
-  await page.getByText(/補正込みの概算/).waitFor();
-  assert.equal(await page.getByRole('spinbutton', exact('栄養計算に使う概算重量（g）')).inputValue(), estimate);
+  await page.getByText(/暫定補正として20 gを加え/).waitFor();
+  assert.equal(await page.getByRole('spinbutton', exact('栄養計算に使う重さ（g）')).inputValue(), estimate);
 
   await nav(page, '記録');
+  await page.locator('.st-key-records_diary').waitFor();
   await nav(page, 'ホーム');
-  await page.getByRole('button', exact('完成料理を記録')).click();
+  await page.locator('.st-key-home_meal').getByRole('button', exact('食事を記録する')).click();
   await photoFrame(page).getByRole('button', {name: '写真を撮る'}).waitFor();
   const mealChooser = page.waitForEvent('filechooser');
   await photoFrame(page).getByRole('button', {name: '写真を撮る'}).click();
   await (await mealChooser).setFiles(photo);
-  await page.getByText(/写真からの料理候補/).waitFor();
-  await page.getByText('写真ボタンが開かないとき', {exact:true}).click();
+  await page.getByText(/写真の色から見ると、.+に近そうです/).waitFor();
+  await page.getByText('カメラや写真の選択画面が開かないとき', {exact:true}).click();
   await page.locator('[data-testid="stFileUploader"] input').setInputFiles({
     name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid'),
   });
   await page.getByText(/写真を読み込めませんでした/).waitFor();
   await page.locator('[data-testid="stFileUploader"] input').setInputFiles(photo);
-  await page.getByText(/写真からの料理候補/).waitFor();
+  await page.getByText(/写真の色から見ると、.+に近そうです/).waitFor();
 
   assert.equal(await page.locator('[data-testid=stException]').count(), 0);
   for (const menu of ['#MainMenu', '[data-testid="stToolbar"]', '[data-testid="stMainMenuPopover"]']) {

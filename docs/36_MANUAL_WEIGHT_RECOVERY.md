@@ -48,8 +48,10 @@ iPhone Safari実機、Windows実機、カメラ権限、印刷物、重量推定
 
 capture_ui.py、storage.py、history_ui.py、history_actions.py、measurement_ui.py、home_ui.py、settings_ui.py、diary_ui.py。新規manual_weight_ui.py、manual_measurement_storage.py、tests/test_manual_weight.py。本資料と非公開検証成果物。
 
-## Windows起動・利用
+## 提出版で実測値を記録する
 
-リポジトリのルートで `python -m pip install -r pasta_weight_app_v2/requirements.txt`、`python -m streamlit run pasta_weight_app_v2/app.py`。起動中なら停止して再起動する。実データで初回実測保存する前に、空き容量とバックアップ保存先を確認する。
+Windowsでは初回に `setup_windows.bat` を実行し、`start_windows.bat` で起動します。旧版の記録を引き継ぐときは、先に保存フォルダー全体をバックアップします。 [環境構築手順](../README_JA.md)
 
-写真解析後に推定できなければ、表示理由を確認し、そのまま「実際の重さを入力する」で電子はかりの値を入力→実測重量を履歴に保存→この乾麺で料理を記録する。写真なしではホームの専用ボタンから製品を選択する。校正値がなくても実測記録は可能。栄養が未登録なら未計算のまま記録できる。
+写真から重さを推定できないときは、結果画面にある「はかりで測った乾麺の重さ（g）」に数値を入力します。写真を使わないときは、ホームの「写真なしで重さを入力する」から始めます。「実測値を保存する」を押すと履歴に残り、「この乾麺で食事を記録する」から日記に進めます。
+
+実測値の記録に1本あたりの校正値は不要です。製品を選ばなければ一般的な乾麺の成分値を使います。栄養情報のない製品を選んだ場合は、重さだけを保存できます。

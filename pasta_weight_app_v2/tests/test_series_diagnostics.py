@@ -36,7 +36,7 @@ def test_series_report_has_no_supervised_or_independent_evaluation(tmp_path):
             Image.new('RGB',(96,72),'black').save(path)
             rows.append(dict(image_path=name,original_filename=name,nominal_weight_g=str(weight),capture_mode=mode,
                 sha256=hashlib.sha256(path.read_bytes()).hexdigest(),physical_family_group_id='ONE'))
-    with (originals/'labels.csv').open('w',newline='') as f:
+    with (originals/'labels.csv').open('w',newline='',encoding='utf-8') as f:
         w=csv.DictWriter(f,fieldnames=list(rows[0]));w.writeheader();w.writerows(rows)
     report=run(originals,tmp_path/'output')
     assert len(report['rows'])==15 and report['physical_families']==1

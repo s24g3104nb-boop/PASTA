@@ -1,4 +1,4 @@
-"""Mobile-first shell, navigation and common presentation primitives."""
+"""画面共通のナビゲーションと重量表示。"""
 from html import escape
 from pathlib import Path
 import streamlit as st
@@ -21,9 +21,9 @@ def dry_weight_label(row):
     if row['actual_g'] is not None:
         return f"実測 {row['actual_g']:g} g"
     if row['estimated_g'] is None:
-        return '重量未登録'
+        return '重さ未入力'
     if row.get('estimator') == AREA_ESTIMATOR:
-        return f"概算 {approximate_weight_label(row['estimated_g'])}"
+        return f"{approximate_weight_label(row['estimated_g'])}（推定）"
     return f"推定 {row['estimated_g']:g} g"
 
 
@@ -32,7 +32,7 @@ def shell():
     st.html(Path(__file__).parent / 'ui' / 'design.css')
     mode = apply_appearance()
     visibility = '' if st.session_state.get('_app_admin') else ' pl-public'
-    st.markdown('<div class="pl-brand pl-theme-'+mode+visibility+'"><span aria-hidden="true">≋</span>Pasta Lens<small>ひと皿を、ちょうどよく。</small></div>',unsafe_allow_html=True)
+    st.markdown('<div class="pl-brand pl-theme-'+mode+visibility+'"><span aria-hidden="true">≋</span>Pasta Lens</div>',unsafe_allow_html=True)
     return st.radio('メインナビゲーション',PAGES,format_func=lambda name: ':material/'+['home','calendar_month','settings'][PAGES.index(name)]+': '+name,horizontal=True,key='main_nav',label_visibility='collapsed',on_change=_nav_changed)
 
 
@@ -55,7 +55,7 @@ def start_capture(source):
 
 
 def resume_capture():
-    """Returning from navigation must not discard an unsaved measurement."""
+    """別画面から戻ったときは、保存前の写真と測定結果を引き継ぐ。"""
     st.session_state['main_nav']=PAGES[0]
     st.session_state['capture_source']=st.session_state.get('capture_resume_source','写真をアップロード')
     st.session_state.pop('manual_only',None)
@@ -68,7 +68,7 @@ def start_manual_weight():
 
 
 def empty_state(title,body):
-    st.markdown(f'<div class="pl-empty"><span aria-hidden="true">◌</span><strong>{escape(title)}</strong>{escape(body)}</div>',unsafe_allow_html=True)
+    st.markdown(f'<div class="pl-empty"><strong>{escape(title)}</strong>{escape(body)}</div>',unsafe_allow_html=True)
 
 
 def persist_appearance():

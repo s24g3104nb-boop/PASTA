@@ -14,6 +14,7 @@ else:
 
 
 NUTRIENT_KEYS = ('kcal', 'protein_g', 'fat_g', 'carb_g')
+NUTRIENT_LABELS = ('カロリー', 'たんぱく質', '脂質', '炭水化物')
 
 
 def nonnegative(value, label: str) -> float:
@@ -22,9 +23,9 @@ def nonnegative(value, label: str) -> float:
     try:
         number = float(value)
     except (TypeError, ValueError):
-        raise ValueError(f'{label}が未入力、または数値ではありません。') from None
+        raise ValueError(f'{label}に数値を入力してください。') from None
     if not math.isfinite(number) or number < 0:
-        raise ValueError(f'{label}には有限の0以上の数値を入力してください。')
+        raise ValueError(f'{label}には0以上の数値を入力してください。')
     return number
 
 
@@ -41,8 +42,9 @@ class Ingredient:
         if not isinstance(self.name, str) or not self.name.strip():
             raise ValueError('材料名を入力してください。')
         return Ingredient(self.name.strip(), **{
-            key: nonnegative(getattr(self, key), f'{self.name}: {key}')
-            for key in ('amount_g', 'kcal_100', 'protein_100', 'fat_100', 'carb_100')
+            key: nonnegative(getattr(self, key), f'「{self.name}」の{label}')
+            for key, label in zip(('amount_g', 'kcal_100', 'protein_100', 'fat_100', 'carb_100'),
+                                  ('使った量', *NUTRIENT_LABELS))
         })
 
     def nutrition(self) -> dict[str, float]:
@@ -58,24 +60,24 @@ def dry_snapshot(record: Mapping) -> dict:
     manual = record.get('estimator') == 'manual_weight' and record.get('estimated_g') is None
     estimated = None if manual else nonnegative(record.get('estimated_g'), '保存された推定重量')
     if not manual and estimated <= 0:
-        raise ValueError('推定重量が0の履歴から栄養値を復元できません。')
+        raise ValueError('乾麺の推定重量が0 gのため計算できません。別の乾麺の記録を選んでください。')
     weight = estimated if actual is None else nonnegative(actual, '保存された実測重量')
     if weight is None or weight <= 0:
-        raise ValueError('料理に使用した乾麺重量は0gより大きい必要があります。')
+        raise ValueError('乾麺の重さが0 gより大きい記録を選んでください。')
     product_keys = ('kcal_100', 'protein_100', 'fat_100', 'carb_100')
     if all(record.get(key) is not None for key in product_keys):
-        nutrition = {key: nonnegative(record[source], f'乾麺の{source}') * weight / 100
-                     for key, source in zip(NUTRIENT_KEYS, product_keys)}
+        nutrition = {key: nonnegative(record[source], f'乾麺の{label}') * weight / 100
+                     for key, source, label in zip(NUTRIENT_KEYS, product_keys, NUTRIENT_LABELS)}
         nutrition_source = (STANDARD_NUTRITION_NOTE if standard_nutrition_used(record)
                             else '計測時に保存した製品の100g栄養値')
     else:
         if any(record.get(key) is None for key in NUTRIENT_KEYS):
-            raise ValueError('この乾麺は栄養未計算です。栄養値のある乾麺の記録を選ぶか、重量だけで食事日記に保存できます。')
-        nutrition = {key: nonnegative(record.get(key), f'乾麺の{key}') * weight / (weight if manual else estimated)
-                     for key in NUTRIENT_KEYS}
+            raise ValueError('この乾麺は栄養未計算です。栄養を計算するには別の記録を選んでください。重さだけでも日記に残せます。')
+        nutrition = {key: nonnegative(record.get(key), f'乾麺の{label}') * weight / (weight if manual else estimated)
+                     for key, label in zip(NUTRIENT_KEYS, NUTRIENT_LABELS)}
         nutrition_source = '旧履歴の保存済み乾麺栄養値を重量比で補正（丸め誤差あり）'
     if not all(math.isfinite(v) for v in nutrition.values()):
-        raise ValueError('乾麺の栄養計算が数値の範囲を超えました。')
+        raise ValueError('乾麺の栄養を計算できませんでした。乾麺の重さと栄養表示を確認してください。')
     return {'measurement_id': record['id'], 'product_name': record['product_name'],
             'dry_weight_g': weight, 'weight_source': 'actual' if actual is not None else 'estimated',
             'nutrition': nutrition, 'source_kind': record.get('source_kind', 'unknown'),
@@ -98,17 +100,17 @@ def calculate_meal(snapshot: Mapping, ingredients: Sequence[Ingredient], *,
         fraction = nonnegative(consumed_fraction, '食べる割合')
         if fraction <= 0 or fraction > 1:
             raise ValueError('食べる割合は0より大きく1以下にしてください。')
-    dry = {key: nonnegative(snapshot['nutrition'].get(key), f'乾麺の{key}')
-           for key in NUTRIENT_KEYS}
+    dry = {key: nonnegative(snapshot['nutrition'].get(key), f'乾麺の{label}')
+           for key, label in zip(NUTRIENT_KEYS, NUTRIENT_LABELS)}
     validated = [item.validated() for item in ingredients]
     try:
         additional = {key: math.fsum(item.nutrition()[key] for item in validated)
                       for key in NUTRIENT_KEYS}
     except OverflowError:
-        raise ValueError('材料の栄養計算が数値の範囲を超えました。') from None
+        raise ValueError('材料の栄養を計算できませんでした。使った量と栄養表示を確認してください。') from None
     total = {key: dry[key] + additional[key] for key in NUTRIENT_KEYS}
     if not all(math.isfinite(v) for v in total.values()):
-        raise ValueError('栄養計算が数値の範囲を超えました。')
+        raise ValueError('合計を計算できませんでした。分量と栄養表示を確認してください。')
     return {'dry': dry, 'additional': additional, 'total': total,
             'portion': {key: value * fraction for key, value in total.items()},
             'servings': servings, 'consumed_fraction': fraction,
@@ -119,10 +121,10 @@ def calculate_meal(snapshot: Mapping, ingredients: Sequence[Ingredient], *,
 
 def template_ingredients(template: Mapping, dry_weight_g: float) -> list[Ingredient]:
     """利用者のレシピを乾麺重量比で仮入力する。実際の使用量ではない。"""
-    reference = nonnegative(template['reference_dry_g'], 'テンプレートの基準乾麺g')
-    weight = nonnegative(dry_weight_g, '今回の乾麺g')
+    reference = nonnegative(template['reference_dry_g'], 'レシピの乾麺の重さ')
+    weight = nonnegative(dry_weight_g, '今回使った乾麺の重さ')
     if reference <= 0 or weight <= 0:
-        raise ValueError('乾麺gは0より大きい必要があります。')
+        raise ValueError('乾麺の重さは0 gより大きい値を入力してください。')
     result = []
     for row in template['ingredients']:
         item = Ingredient(**row).validated()

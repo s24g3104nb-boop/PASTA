@@ -292,7 +292,7 @@ def merge_zip(upload, root):
                 destination.parent.mkdir(parents=True,exist_ok=True)
                 if not destination.exists():
                     with destination.open('xb') as stream: stream.write(content)
-            return [str(p.relative_to(private_root)) for p,_ in planned]
+            return [p.relative_to(private_root).as_posix() for p,_ in planned]
         metadata_names = {'00_README_FIRST.md', '01_photo_manifest_NEEDS_CONFIRMATION.csv',
                           '02_confirm_groups_FILL_IN.csv', '03_CODEX_MESSAGE_COPY.md'}
         if files and all(i.filename in metadata_names for i in files):
@@ -305,7 +305,7 @@ def merge_zip(upload, root):
                 if not target.exists():
                     target.parent.mkdir(parents=True, exist_ok=True)
                     target.write_bytes(content)
-                    added.append(str(target.relative_to(root)))
+                    added.append(target.relative_to(root).as_posix())
             return added
         if files and all(re.fullmatch(r'[ABCD]_[A-Za-z0-9_]+/[^/]+\.jpe?g', i.filename) for i in files):
             return _merge_previews(archive, files, root)
@@ -340,14 +340,14 @@ def merge_zip(upload, root):
             for path in added:
                 path.unlink(missing_ok=True)
             raise
-    return [str(path.relative_to(root)) for path in added]
+    return [path.relative_to(root).as_posix() for path in added]
 
 
 def _merge_previews(archive, files, root):
     expected = {r['filename']: r for r in _manifest(root)}
     directory = root / 'dataset/previews'
     receipt_path = directory / 'receipts.json'
-    receipts = json.loads(receipt_path.read_text()) if receipt_path.exists() else {}
+    receipts = json.loads(receipt_path.read_text(encoding='utf-8')) if receipt_path.exists() else {}
     planned, names = [], set()
     for info in files:
         name = _safe_name(PurePosixPath(info.filename).name)
@@ -371,9 +371,9 @@ def _merge_previews(archive, files, root):
         if not target.exists():
             with target.open('xb') as stream:
                 stream.write(content)
-            added.append(str(target.relative_to(root)))
+            added.append(target.relative_to(root).as_posix())
     temporary = directory / 'receipts.json.tmp'
-    temporary.write_text(json.dumps(receipts, ensure_ascii=False, indent=2))
+    temporary.write_text(json.dumps(receipts, ensure_ascii=False, indent=2), encoding='utf-8')
     temporary.replace(receipt_path)
     return added
 
@@ -382,7 +382,7 @@ def load_preview(row):
     root = Path(row['package_root']).resolve()
     directory = root / 'dataset/previews'
     name = _safe_name(row['filename'])
-    receipts = json.loads((directory / 'receipts.json').read_text())
+    receipts = json.loads((directory / 'receipts.json').read_text(encoding='utf-8'))
     path = directory / name
     if (path.is_symlink() or not path.resolve().is_relative_to(root) or
             hashlib.sha256(path.read_bytes()).hexdigest() != receipts.get(name, {}).get('sha256')):

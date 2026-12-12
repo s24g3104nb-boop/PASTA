@@ -39,18 +39,18 @@ assert not at.exception, at.exception
 assert at.metric[0].value == '16 個'
 assert not at.checkbox(key='override_count').value
 assert any(m.value == '16.0 g' for m in at.metric)
-next(b for b in at.button if b.label == '履歴に保存').click().run()
+next(b for b in at.button if b.label == '測定結果を保存する').click().run()
 assert not at.exception, at.exception
 at.radio(key='main_nav').set_value('記録').run()
 at.selectbox(key='record_kind').set_value('料理・栄養').run()
-assert at.selectbox(key='cooking_measurement').options[0] == '履歴を選択してください'
+assert at.selectbox(key='cooking_measurement').options[0] == '記録を選んでください'
 from storage import list_measurements
 rows = list_measurements()
 assert len(rows) == 1 and rows[0]['source_kind'] == 'synthetic'
 assert rows[0]['estimator'] == 'opencv'
 at.selectbox(key='cooking_measurement').set_value(rows[0]['id']).run()
 assert not at.exception, at.exception
-assert any('CGまたはデモ' in w.value for w in at.warning)
+assert any('デモ用の乾麺' in w.value for w in at.warning)
 at.radio(key='main_nav').set_value('ホーム').run()
 at.button(key='home_demo').click().run()
 at.session_state['research_method']='学習モデル（実験用回帰）'

@@ -36,12 +36,12 @@ def revision(tmp_path):
             path=legacy/'dataset/previews'/original[-1]['filename'];path.parent.mkdir(exist_ok=True);path.write_bytes(blob)
         else:
             path=root/'photos'/latest[-1]['canonical_filename'];path.parent.mkdir();path.write_bytes(blob)
-    (legacy/'dataset/previews/receipts.json').write_text(json.dumps({r['filename']:dict(sha256=r['original_sha256']) for r in original}))
-    with (md/'labels_NEED_CONFIRMATION.csv').open('w',newline='') as f:
+    (legacy/'dataset/previews/receipts.json').write_text(json.dumps({r['filename']:dict(sha256=r['original_sha256']) for r in original}), encoding='utf-8')
+    with (md/'labels_NEED_CONFIRMATION.csv').open('w',newline='',encoding='utf-8') as f:
         w=csv.DictWriter(f,fieldnames=original[0]);w.writeheader();w.writerows(original)
     load_manifest(legacy,db,expected_count=2)
     manifest=root/'docs/ALL_58_PHOTO_MANIFEST.csv'
-    with manifest.open('w',newline='') as f:
+    with manifest.open('w',newline='',encoding='utf-8') as f:
         w=csv.DictWriter(f,fieldnames=latest[0]);w.writeheader();w.writerows(latest)
     return root,legacy,manifest,db,blobs
 
@@ -116,7 +116,7 @@ def test_canonical_aliases(filename,expected):assert canonical_id(filename)==exp
 
 def test_unknown_label_status_not_assumed_confirmed(revision):
     root,_,manifest,_,_=revision
-    manifest.write_text(manifest.read_text().replace('confirmed_by_user','probably_confirmed'))
+    manifest.write_text(manifest.read_text(encoding='utf-8').replace('confirmed_by_user','probably_confirmed'), encoding='utf-8')
     with pytest.raises(ValueError,match='未知'):read_manifest(manifest)
 
 
@@ -124,7 +124,7 @@ def test_pixel_duplicates_distinguished_from_near_photos(revision):
     root,old,manifest,db,blobs=revision
     original=read_manifest(manifest)
     original[-1].update(sha256=original[0]['sha256'],file_size_bytes=original[0]['file_size_bytes'])
-    with manifest.open('w',newline='') as f:
+    with manifest.open('w',newline='',encoding='utf-8') as f:
         w=csv.DictWriter(f,fieldnames=original[0]);w.writeheader();w.writerows(original)
     (root/'photos/IMG_1002.jpeg').write_bytes(blobs[0])
     report=inventory(root,old,manifest)

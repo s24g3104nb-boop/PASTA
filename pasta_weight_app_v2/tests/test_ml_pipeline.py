@@ -259,11 +259,11 @@ def test_cli_end_to_end(dataset, tmp_path):
 
     def run(*args, expected=0):
         result = subprocess.run([sys.executable, '-m', 'pasta_weight_app_v2.pasta_ml', *map(str, args)],
-                                cwd=ROOT, capture_output=True, text=True)
+                                cwd=ROOT, capture_output=True, encoding='utf-8')
         assert result.returncode == expected, result.stdout + result.stderr
         return result
 
-    run('validate', path)
+    assert '近似画像' in json.loads(run('validate', path).stdout)['warning']
     managed = tmp_path / 'imported'
     run('import', path, '--destination', managed)
     split = managed / 'split.csv'
@@ -275,8 +275,9 @@ def test_cli_end_to_end(dataset, tmp_path):
     report = tmp_path / 'report.json'
     run('evaluate', split, '--model', model, '--split', 'test', '--final-test', '--output', report,
         '--allow-synthetic')
-    assert json.loads(report.read_text())['source'] == 'synthetic'
-    assert json.loads(report.read_text())['overall']['total'] > 0
+    result = json.loads(report.read_text(encoding='utf-8'))
+    assert result['source'] == 'synthetic'
+    assert result['overall']['total'] > 0
     run('evaluate', split, '--model', model, '--split', 'test', '--final-test', '--output', tmp_path / 'again.json',
         '--allow-synthetic', expected=2)
     run('predict', managed / 'images' / next((managed / 'images').iterdir()).name,

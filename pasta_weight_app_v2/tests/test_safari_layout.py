@@ -14,7 +14,7 @@ def rgb(hexcolor):
 def test_alert_markdown_contrast_in_both_palettes():
     # These are the actual pre-fix foreground and nested severity-surface colors.
     assert layout.contrast_ratio((242,243,238),(255,250,229))<1.2
-    css=(Path(__file__).parents[1]/'ui/design.css').read_text()
+    css=(Path(__file__).parents[1]/'ui/design.css').read_text(encoding='utf-8')
     palettes=[dict(re.findall(r'(--pl-alert-[a-z-]+):\s*(#[0-9a-f]{6})',block))
               for block in re.findall(r'\{([^{}]*)\}',css)]
     palettes=[p for p in palettes if '--pl-alert-text' in p]

@@ -153,7 +153,7 @@ def test_model_integrity_and_active_loading(tmp_path):
     opened = get_active_model(db)
     assert opened['test_opened']
     assert '開封済み' in opened['report']['notice']
-    path.write_text(path.read_text() + ' ')
+    path.write_text(path.read_text(encoding='utf-8') + ' ', encoding='utf-8')
     with pytest.raises(ValueError, match='変更されています'):
         get_active_model(db)
 
